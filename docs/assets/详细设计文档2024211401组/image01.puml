@@ -1,0 +1,44 @@
+@startuml
+
+rectangle "多源灾情数据管理服务系统" {
+
+  rectangle "表示层" as presentation {
+    [灾情态势可视化模块]
+    [数据全周期管理界面]
+    [数据请求与分发界面]
+    [系统配置与运维界面]
+  }
+
+  rectangle "应用层" as application {
+    [多源数据接入服务]
+    [一体化编码服务]
+    [解码与信息提取服务]
+    [全周期管理服务]
+    [时效性存储策略服务]
+    [数据请求响应服务]
+  }
+
+  rectangle "数据层" as data {
+    [原始数据存储区]
+    [一体化编码数据存储区]
+    [结构化灾情信息库]
+    [生命周期与策略库]
+    [接口与日志库]
+  }
+
+  rectangle "基础设施层" as infrastructure {
+    [服务器与容器化运行环境]
+    [分布式存储与备份]
+    [消息队列与接口网关]
+    [身份认证与访问控制]
+    [日志监控与告警]
+  }
+
+  presentation ---> application : 数据接入配置、可视化查询、数据检索、请求分发
+  application ---> presentation : 编码解码结果、生命周期状态、可视化数据集、请求响应结果
+  application ---> data : 原始数据、编码数据包、结构化信息、生命周期策略写入
+  data ---> application : 数据读取、检索、更新、淘汰接口及执行反馈
+  application ---> infrastructure : 运行支撑
+  data ---> infrastructure : 存储、网络与安全支撑
+}
+@enduml

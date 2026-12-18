@@ -1,0 +1,57 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+actor "数据提供方" as A0
+package {
+usecase "报送业务报送数据" as UC0_1
+A0 --> UC0_1
+usecase "报送泛在感知数据" as UC0_2
+A0 --> UC0_2
+usecase "报送舆情感知数据" as UC0_3
+A0 --> UC0_3
+usecase "报送承载体基础数据" as UC0_4
+A0 --> UC0_4
+}
+actor "数据管理员" as A1
+package {
+usecase "灾情数据一体化编码" as UC1_1
+A1 --> UC1_1
+usecase "灾情数据解码" as UC1_2
+A1 --> UC1_2
+usecase "灾情数据全周期管理" as UC1_3
+A1 --> UC1_3
+usecase "时效性存储管理" as UC1_4
+A1 --> UC1_4
+usecase "新数据存储旧数据淘汰管理" as UC1_5
+A1 --> UC1_5
+}
+actor "系统管理员" as A2
+package {
+usecase "数据源接口配置" as UC2_1
+A2 --> UC2_1
+usecase "用户与权限管理" as UC2_2
+A2 --> UC2_2
+usecase "系统运行维护" as UC2_3
+A2 --> UC2_3
+usecase "管理规则设置" as UC2_4
+A2 --> UC2_4
+}
+actor "可视化分析用户" as A3
+package {
+usecase "可视化查看" as UC3_1
+A3 --> UC3_1
+usecase "可视化分析" as UC3_2
+A3 --> UC3_2
+usecase "辅助决策" as UC3_3
+A3 --> UC3_3
+}
+actor "数据请求者" as A4
+package {
+usecase "发出数据请求" as UC4_1
+A4 --> UC4_1
+usecase "获取目标灾情数据" as UC4_2
+A4 --> UC4_2
+usecase "通过接口接收返回结果" as UC4_3
+A4 --> UC4_3
+}
+@enduml

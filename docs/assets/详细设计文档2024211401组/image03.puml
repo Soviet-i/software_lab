@@ -1,0 +1,92 @@
+@startuml
+
+actor "多源数据源（业务报送/泛在感知/舆情感知/承载体基础）" as DataSource
+actor "管理用户" as Admin
+actor "数据请求方/应急指挥" as Requester
+
+participant "多源数据接入与扩展网关模块" as Gateway
+participant "Kafka消息缓冲" as Kafka
+participant "多格式编解码与一体化编码模块" as Codec
+participant "MinIO/S3对象存储" as ObjectStore
+participant "灾情数据全周期管理模块" as Lifecycle
+participant "PostgreSQL" as PG
+participant "Elasticsearch" as ES
+participant "时效性存储与旧数据淘汰模块" as StoragePolicy
+participant "Redis缓存" as Redis
+participant "可视化展示与请求响应服务模块" as VizResponse
+participant "OAuth2/JWT鉴权" as Auth
+
+Admin -> Gateway: 注册数据源、SPI适配器并配置接入规则
+Gateway --> Admin: 返回注册与规则配置结果
+Admin -> Gateway: 监控数据源接入运行状态
+Gateway --> Admin: 返回运行状态与审计日志
+
+DataSource -> Gateway: 通过RESTful/OpenAPI、消息队列、WebSocket接入多格式灾情数据
+Gateway -> Gateway: 协议适配、鉴权、限流、校验、路由和日志审计
+Gateway -> Kafka: 发送接入消息并执行幂等、断点续传、失败重试
+Kafka -> Codec: 异步投递待编码数据
+
+Admin -> Codec: 查询编码任务并请求解码预览
+Codec --> Admin: 返回编码任务状态、元数据校验结果和解码预览
+
+Codec -> Codec: 解析文本、图片、音频、视频并生成统一数据封装
+Codec -> ObjectStore: 上传大文件媒体载荷
+ObjectStore --> Codec: 返回对象存储位置
+Codec -> Codec: 按来源、类型、时间戳、空间信息、元数据和载荷进行一体化编码
+Codec -> Lifecycle: 提交编码结果、编码版本和元数据
+
+Lifecycle -> PG: 保存数据台账、状态、版本、权限和操作日志
+Lifecycle -> ES: 建立检索与审计索引
+Lifecycle -> Kafka: 发布生命周期事件
+Lifecycle -> StoragePolicy: 按数据类型、来源、等级和时效策略执行存储决策
+
+Admin -> StoragePolicy: 配置存储策略、保留周期、淘汰规则和容量监控
+StoragePolicy --> Admin: 返回策略配置结果
+Admin -> StoragePolicy: 查看存储容量监控与任务状态
+StoragePolicy --> Admin: 返回容量与任务状态
+
+StoragePolicy -> Redis: 写入热数据缓存
+StoragePolicy -> PG: 写入温数据与存储元数据
+StoragePolicy -> ES: 写入温数据索引
+StoragePolicy -> ObjectStore: 保存冷数据及大文件
+StoragePolicy -> Kafka: 同步存储与生命周期事件
+StoragePolicy -> StoragePolicy: 定时执行TTL扫描、压缩归档、迁移和清理
+StoragePolicy -> Lifecycle: 回传迁移、淘汰结果和淘汰原因
+Lifecycle -> PG: 更新流转状态和淘汰记录
+Lifecycle -> ES: 写入淘汰审计索引
+
+Admin -> Lifecycle: 查看数据台账、状态流转、检索审计和全周期详情
+Lifecycle -> ES: 检索审计数据
+Lifecycle -> PG: 查询台账与流转状态
+Lifecycle --> Admin: 返回全周期详情和审计结果
+
+Requester -> VizResponse: 发起目标灾情数据请求
+VizResponse -> Auth: 执行OAuth2/JWT鉴权与限流审计
+Auth --> VizResponse: 返回鉴权结果
+VizResponse -> Lifecycle: 按请求条件检索目标数据
+Lifecycle -> ES: 查询检索索引与审计信息
+Lifecycle -> PG: 查询数据台账、权限和生命周期状态
+Lifecycle --> VizResponse: 返回目标数据元数据、状态和存储位置
+VizResponse -> ObjectStore: 获取编码后的媒体载荷和大文件
+ObjectStore --> VizResponse: 返回编码数据
+VizResponse -> Codec: 请求解码和元数据校验
+Codec -> ObjectStore: 按需读取媒体载荷
+ObjectStore --> Codec: 返回媒体载荷
+Codec -> Codec: 解码一体化编码并还原灾情信息
+Codec --> VizResponse: 返回解码后的灾情数据
+VizResponse -> VizResponse: 组装目标数据并记录请求日志和发送结果
+VizResponse -> Lifecycle: 提交请求日志和发送结果
+Lifecycle -> PG: 保存请求日志
+Lifecycle -> ES: 写入请求审计索引
+VizResponse --> Requester: 通过标准接口返回目标数据
+VizResponse --> Requester: 通过WebSocket推送实时灾情态势
+
+Admin -> VizResponse: 查看灾情态势地图、统计图表、多媒体详情和生命周期状态
+VizResponse -> Lifecycle: 查询统计数据和生命周期状态
+Lifecycle -> PG: 查询状态与台账
+Lifecycle -> ES: 聚合查询索引数据
+Lifecycle --> VizResponse: 返回可视化数据
+VizResponse -> Codec: 请求多媒体解码预览
+Codec --> VizResponse: 返回解码预览内容
+VizResponse --> Admin: 展示灾情态势、统计图表和多媒体详情
+@enduml

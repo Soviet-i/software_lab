@@ -1,0 +1,241 @@
+@startuml
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+
+entity "DataSource\n数据源" as DataSource {
+  * source_id : PK
+  --
+  数据源名称
+  数据源类型
+  接入协议
+  适配器标识
+  鉴权配置
+  限流规则
+  状态
+  注册时间
+  负责人
+}
+
+entity "AccessRule\n接入规则" as AccessRule {
+  * rule_id : PK
+  --
+  规则名称
+  校验规则
+  路由规则
+  幂等策略
+  重试策略
+  断点续传配置
+  生效时间
+}
+
+entity "IngestMessage\n接入消息" as IngestMessage {
+  * message_id : PK
+  --
+  消息批次号
+  接收时间
+  原始载荷引用
+  处理状态
+  重试次数
+  幂等键
+}
+
+entity "EncodingTask\n编码任务" as EncodingTask {
+  * task_id : PK
+  --
+  编码格式
+  编码开始时间
+  编码完成时间
+  编码结果
+  错误信息
+}
+
+entity "DisasterData\n灾情数据" as DisasterData {
+  * data_id : PK
+  --
+  一体化编码
+  数据类型
+  来源标识
+  时间戳
+  空间信息
+  元数据
+  媒体载荷引用
+  编码版本
+  当前状态
+  灾情等级
+  时效等级
+}
+
+entity "LifecycleRecord\n生命周期状态记录" as LifecycleRecord {
+  * record_id : PK
+  --
+  流转前状态
+  流转后状态
+  流转时间
+  操作人
+  淘汰原因
+  备注
+}
+
+entity "StoragePolicy\n存储策略" as StoragePolicy {
+  * policy_id : PK
+  --
+  策略名称
+  适用数据类型
+  适用来源
+  适用等级
+  保留周期TTL
+  存储层级
+  压缩归档规则
+  迁移规则
+  淘汰规则
+}
+
+entity "StorageLocation\n存储位置" as StorageLocation {
+  * location_id : PK
+  --
+  存储层级
+  存储路径桶名
+  容量
+  当前使用量
+  状态
+}
+
+entity "StorageRecord\n存储记录" as StorageRecord {
+  * storage_id : PK
+  --
+  写入时间
+  数据大小
+  存储层级
+  迁移时间
+  淘汰时间
+}
+
+entity "AccessRecord\n访问记录" as AccessRecord {
+  * access_id : PK
+  --
+  访问时间
+  访问类型
+  访问结果
+}
+
+entity "DataRequest\n数据请求" as DataRequest {
+  * request_id : PK
+  --
+  请求方标识
+  请求条件
+  请求时间
+  请求状态
+  响应时间
+  发送结果
+  鉴权令牌
+}
+
+entity "RequestResponseItem\n请求响应明细" as RequestResponseItem {
+  * item_id : PK
+  --
+  响应数据引用
+  解码状态
+  组装顺序
+}
+
+entity "User\n用户" as User {
+  * user_id : PK
+  --
+  用户名
+  密码摘要
+  真实姓名
+  联系方式
+  状态
+}
+
+entity "Role\n角色" as Role {
+  * role_id : PK
+  --
+  角色名称
+  角色描述
+}
+
+entity "Permission\n权限" as Permission {
+  * perm_id : PK
+  --
+  权限名称
+  资源类型
+  操作类型
+}
+
+entity "OperationLog\n操作日志" as OperationLog {
+  * log_id : PK
+  --
+  操作类型
+  操作对象
+  操作时间
+  操作结果
+  IP地址
+}
+
+entity "VisualizationView\n可视化视图" as VisualizationView {
+  * view_id : PK
+  --
+  视图名称
+  视图类型
+  配置参数
+  创建时间
+}
+
+' ===== 关系 =====
+
+' R1 注册: User(系统管理员) 1:N DataSource
+User ||--o{ DataSource : "注册\n(注册时间, 配置说明)"
+
+' R2 配置: DataSource 1:N AccessRule
+DataSource ||--o{ AccessRule : "配置\n(配置时间, 生效状态)"
+
+' R3 产生: DataSource 1:N IngestMessage
+DataSource ||--o{ IngestMessage : "产生\n(接收时间, 批次号)"
+
+' R4 触发编码: IngestMessage 1:N EncodingTask
+IngestMessage ||--o{ EncodingTask : "触发编码\n(触发时间, 重试序号)"
+
+' R5 生成: EncodingTask 1:1 DisasterData
+EncodingTask ||--o| DisasterData : "生成\n(生成时间, 编码版本)"
+
+' R6 流转: DisasterData 1:N LifecycleRecord
+DisasterData ||--o{ LifecycleRecord : "流转\n(流转时间, 操作人, 淘汰原因)"
+
+' R7 适用: StoragePolicy 1:N DisasterData
+StoragePolicy ||--o{ DisasterData : "适用\n(匹配时间, 匹配条件)"
+
+' R8 存储于: DisasterData 1:N StorageRecord N:1 StorageLocation
+DisasterData ||--o{ StorageRecord : "存储于\n(写入时间, 迁移时间, 淘汰时间, 数据大小)"
+StorageLocation ||--o{ StorageRecord : "承载\n(位置)"
+
+' R9 访问: User M:N DisasterData 经 AccessRecord
+User ||--o{ AccessRecord : "访问\n(访问时间, 访问类型, 访问结果)"
+DisasterData ||--o{ AccessRecord : "被访问\n(访问时间, 访问类型, 访问结果)"
+
+' R10 发起: User 1:N DataRequest
+User ||--o{ DataRequest : "发起\n(请求时间, 请求条件)"
+
+' R11 响应包含: DataRequest 1:N RequestResponseItem N:1 DisasterData
+DataRequest ||--o{ RequestResponseItem : "包含\n(解码状态, 组装顺序)"
+DisasterData ||--o{ RequestResponseItem : "被引用\n(解码状态, 组装顺序)"
+
+' R12 拥有角色: User M:N Role
+User }o--o{ Role : "拥有角色\n(授权时间)"
+
+' R13 角色权限: Role M:N Permission
+Role }o--o{ Permission : "角色权限\n(授予时间)"
+
+' R14 操作记录: User 1:N OperationLog
+User ||--o{ OperationLog : "操作记录\n(操作时间, 操作类型, 结果)"
+
+' R15 创建视图: User 1:N VisualizationView
+User ||--o{ VisualizationView : "创建视图\n(创建时间)"
+
+' R16 视图引用: VisualizationView M:N DisasterData
+VisualizationView }o--o{ DisasterData : "视图引用\n(引用时间, 展示方式)"
+
+' R17 审计关联: OperationLog N:1 DisasterData
+DisasterData ||--o{ OperationLog : "审计关联\n(审计时间)"
+
+@enduml
