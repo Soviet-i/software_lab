@@ -38,6 +38,12 @@ services:
       SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-mshd}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true"
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-mshd}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
+      MSHD_PASSWORD_REPORTER: ${MSHD_PASSWORD_REPORTER:-}
+      MSHD_PASSWORD_ANALYST: ${MSHD_PASSWORD_ANALYST:-}
+      MSHD_PASSWORD_DECISION: ${MSHD_PASSWORD_DECISION:-}
+      MSHD_PASSWORD_READER: ${MSHD_PASSWORD_READER:-}
+      MSHD_PASSWORD_CODER: ${MSHD_PASSWORD_CODER:-}
+      MSHD_PASSWORD_ADMIN: ${MSHD_PASSWORD_ADMIN:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:

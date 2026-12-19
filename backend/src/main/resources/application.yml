@@ -1,4 +1,8 @@
 spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   application:
     name: mshd-backend
   datasource:
@@ -12,8 +16,16 @@ spring:
 
 server:
   port: 8080
+  tomcat:
+    max-swallow-size: 11MB
+    max-http-form-post-size: 11MB
   servlet:
     context-path: /api
+    session:
+      tracking-modes: cookie
+      cookie:
+        same-site: lax
+        http-only: true
 
 management:
   endpoints:
