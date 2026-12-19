@@ -329,11 +329,11 @@ export function computeValidity(
 
   let remainingLabel: string
   if (days >= 1) {
-    remainingLabel = remHours > 0 ? `剩余 ${days} 天 ${remHours} 小时` : `剩余 ${days} 天`
+    remainingLabel = remHours > 0 ? `剩余 ${days}天${remHours}小时` : `剩余 ${days}天`
   } else if (hours >= 1) {
-    remainingLabel = `剩余 ${Math.floor(hours)} 小时 ${remMins} 分`
+    remainingLabel = `剩余 ${Math.floor(hours)}小时${remMins}分`
   } else {
-    remainingLabel = `剩余 ${remMins} 分钟`
+    remainingLabel = `剩余 ${remMins}分钟`
   }
 
   const isExpiring = hours <= 72

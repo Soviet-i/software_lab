@@ -41,7 +41,7 @@ onMounted(checkBackend)
 
 async function handleSubmit() {
   if (!username.value.trim() || !password.value) {
-    errorMsg.value = '请输入用户名与密码'
+    errorMsg.value = '请输入账户名与密码'
     return
   }
   submitting.value = true
@@ -49,7 +49,7 @@ async function handleSubmit() {
   try {
     const session = await auth.login(username.value.trim(), password.value)
     await dicts.ensureLoaded(true).catch(() => undefined)
-    ElMessage.success(`已登录：${ROLE_META[session.role].label}`)
+    ElMessage.success(`欢迎进入，${ROLE_META[session.role].label}`)
     router.push(defaultRouteForRole(session.role))
   } catch (err) {
     const apiErr = err as ApiError
@@ -68,62 +68,67 @@ async function enterDemoRole(role: Role) {
 
 <template>
   <div class="login-canvas">
-    <div class="login-sheet carto-panel-strong">
-      <!-- Top Masthead Strip -->
+    <div class="login-sheet carto-panel">
+      <!-- Clean Chinese Masthead -->
       <header class="sheet-masthead">
         <div class="masthead-left">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M2 13h4l2.5-7 4 12 2.8-8 1.7 3H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
+            <path d="M2 13h4l2.5-7 4 12 2.8-8 1.7 3H22" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-          <span class="mono masthead-title">MSHD 2.0 // SEISMIC CARTOGRAPHY CONSOLE</span>
+          <span class="masthead-title"><span class="mono">MSHD 2.0</span> · 地震灾情数据管理台</span>
         </div>
         <button
           type="button"
-          class="status-chip mono health-btn"
+          class="status-chip health-btn"
           :class="healthState === 'up' ? 'ok' : healthState === 'down' ? 'warn' : 'muted'"
           @click="checkBackend"
         >
-          {{ healthState === 'up' ? 'API 200 READY' : healthState === 'checking' ? 'PROBING...' : 'API OFFLINE' }}
+          {{ healthState === 'up' ? '服务已就绪' : healthState === 'checking' ? '检测服务中' : '后端未连接' }}
         </button>
       </header>
 
-      <!-- Main 2-Column Technical Sheet -->
+      <!-- Main 2-Column Sheet -->
       <div class="sheet-grid">
-        <!-- Left: Cartographic Code Reference -->
+        <!-- Left: Code Anatomy Reference -->
         <section class="spec-col">
           <div class="spec-head">
-            <span class="kicker">CODE SPECIFICATION // 36 DIGITS</span>
+            <span class="section-caption">36 位统一编码规范</span>
             <h1 class="spec-title">地震灾情多源异构数据<br />编码研判与溯源平台</h1>
             <p class="spec-lead">
-              基于 36 位定长半角数字编码，将震情时空、报送来源、载体类型与灾情指标压缩为单一可验证键；所有查询、统计与附件下载共享严格有效期判定。
+              基于 36 位定长半角数字编码，将震情时空、报送来源、载体类型与灾情指标关联为唯一键值；查询、统计与附件下载共用同一有效期判定。
             </p>
           </div>
 
           <div class="anatomy-showcase">
             <div class="showcase-bar">
-              <span class="kicker">REFERENCE RECORD · 青海玛多 M7.4</span>
-              <span class="mono len-tag">LEN=36 · UTC+8</span>
+              <span class="showcase-label">四段式统一编码解析示例 · 青海玛多</span>
+              <span class="mono len-tag">36 位 · UTC+8</span>
             </div>
-            <CodeAnatomyBar :code="SAMPLE_QINGHAI_CODE" :meanings="sampleMeanings" :copyable="false" />
+            <CodeAnatomyBar
+              :code="SAMPLE_QINGHAI_CODE"
+              layout="two-row"
+              :meanings="sampleMeanings"
+              :copyable="false"
+            />
           </div>
 
-          <dl class="spec-metrics mono">
+          <dl class="spec-metrics">
             <div>
-              <dt>CARRIERS</dt>
-              <dd>0·TXT / 1·IMG / 2·AUD / 3·VID / 4·PDF</dd>
+              <dt>支持载体</dt>
+              <dd>文字 · 图像（PNG/JPEG）· 音频（MP3）· 视频（MP4）· 其他（PDF）</dd>
             </div>
             <div>
-              <dt>ROLES</dt>
-              <dd>REPORTER · ANALYST · DECISION · READER · CODER · ADMIN</dd>
+              <dt>适用角色</dt>
+              <dd>采集员 · 分析人员 · 应急决策用户 · 外部只读 · 编码管理 · 系统管理</dd>
             </div>
           </dl>
         </section>
 
-        <!-- Right: Credentials & Role Demo Access -->
+        <!-- Right: Credentials & Offline Demo Access -->
         <section class="auth-col">
           <div class="auth-head">
-            <span class="kicker">SESSION AUTHENTICATION</span>
             <h2 class="auth-title">工作台登录</h2>
+            <p class="auth-sub">请输入已分配的角色账户与密码</p>
           </div>
 
           <el-form label-position="top" class="auth-form" @submit.prevent="handleSubmit">
@@ -132,7 +137,7 @@ async function enterDemoRole(role: Role) {
                 v-model="username"
                 class="mono-input"
                 autocomplete="username"
-                placeholder="decision / analyst / reporter / coder / admin"
+                placeholder="例如：decision / analyst / reporter"
                 @keyup.enter="handleSubmit"
               />
             </el-form-item>
@@ -144,7 +149,7 @@ async function enterDemoRole(role: Role) {
                 show-password
                 class="mono-input"
                 autocomplete="current-password"
-                placeholder="输入账户密码"
+                placeholder="请输入密码"
                 @keyup.enter="handleSubmit"
               />
             </el-form-item>
@@ -164,14 +169,14 @@ async function enterDemoRole(role: Role) {
               :loading="submitting"
               native-type="submit"
             >
-              验证并进入工作台
+              登录工作台
             </el-button>
           </el-form>
 
           <div class="demo-block">
             <div class="demo-head">
-              <span class="kicker">OFFLINE DEMO ACCESS</span>
-              <span class="demo-note">无需后端 · 按角色直入</span>
+              <span class="demo-title">离线演示体验</span>
+              <span class="demo-note">无需后端 · 按角色直接预览</span>
             </div>
             <div class="demo-grid">
               <button
@@ -181,8 +186,8 @@ async function enterDemoRole(role: Role) {
                 class="demo-role-btn"
                 @click="enterDemoRole(r)"
               >
-                <span class="dr-code mono">{{ r }}</span>
                 <span class="dr-name">{{ ROLE_META[r].label }}</span>
+                <span class="dr-sub">{{ ROLE_META[r].shortLabel }}工作台</span>
               </button>
             </div>
           </div>
@@ -202,7 +207,7 @@ async function enterDemoRole(role: Role) {
 }
 
 .login-sheet {
-  width: min(1120px, 100%);
+  width: min(1080px, 100%);
   max-width: 100%;
   overflow: hidden;
 }
@@ -213,22 +218,22 @@ async function enterDemoRole(role: Role) {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 10px 18px;
+  padding: 11px 20px;
   background: var(--bg-panel-muted);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-divider);
 }
 
 .masthead-left {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-primary);
+  color: var(--brand-primary);
 }
 
 .masthead-title {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .health-btn {
@@ -237,25 +242,31 @@ async function enterDemoRole(role: Role) {
 
 .sheet-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
 }
 
 .spec-col {
   min-width: 0;
   padding: 28px 26px;
-  background: #fafaf8;
-  border-right: 1px solid var(--border-subtle);
+  background: #fafbfc;
+  border-right: 1px solid var(--border-divider);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 22px;
+  gap: 20px;
+}
+
+.section-caption {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand-primary);
 }
 
 .spec-title {
-  margin-top: 8px;
+  margin-top: 6px;
   font-size: 24px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.32;
   letter-spacing: -0.02em;
   color: var(--text-primary);
 }
@@ -270,8 +281,8 @@ async function enterDemoRole(role: Role) {
 .anatomy-showcase {
   padding: 14px;
   background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
+  border: 1px solid var(--border-panel);
+  border-radius: 3px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -284,6 +295,12 @@ async function enterDemoRole(role: Role) {
   gap: 8px;
 }
 
+.showcase-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .len-tag {
   font-size: 11px;
   color: var(--text-muted);
@@ -293,10 +310,10 @@ async function enterDemoRole(role: Role) {
   margin: 0;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 8px;
+  gap: 7px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
-  font-size: 11px;
+  border-top: 1px solid var(--border-divider);
+  font-size: 12px;
 }
 
 .spec-metrics div {
@@ -306,14 +323,14 @@ async function enterDemoRole(role: Role) {
 }
 
 .spec-metrics dt {
-  width: 72px;
+  width: 60px;
   color: var(--text-muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .spec-metrics dd {
   margin: 0;
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
 
 .auth-col {
@@ -323,14 +340,19 @@ async function enterDemoRole(role: Role) {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 20px;
+  gap: 18px;
 }
 
 .auth-title {
-  margin-top: 4px;
   font-size: 20px;
   font-weight: 700;
   color: var(--text-primary);
+}
+
+.auth-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
 .auth-form {
@@ -349,7 +371,7 @@ async function enterDemoRole(role: Role) {
 
 .demo-block {
   padding-top: 16px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-divider);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -362,6 +384,12 @@ async function enterDemoRole(role: Role) {
   gap: 8px;
 }
 
+.demo-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .demo-note {
   font-size: 11.5px;
   color: var(--text-muted);
@@ -370,7 +398,7 @@ async function enterDemoRole(role: Role) {
 .demo-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
 }
 
 .demo-role-btn {
@@ -378,13 +406,13 @@ async function enterDemoRole(role: Role) {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 7px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-panel);
+  border-radius: 3px;
   background: var(--bg-panel-muted);
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--dur-fast) var(--ease-sharp), background-color var(--dur-fast) var(--ease-sharp);
+  transition: border-color var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .demo-role-btn:hover {
@@ -392,15 +420,15 @@ async function enterDemoRole(role: Role) {
   background: var(--brand-primary-soft);
 }
 
-.dr-code {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--brand-primary);
+.dr-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.dr-name {
-  font-size: 12px;
-  color: var(--text-primary);
+.dr-sub {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 @media (max-width: 900px) {
@@ -414,7 +442,7 @@ async function enterDemoRole(role: Role) {
 
   .spec-col {
     border-right: 0;
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-divider);
     padding: 20px 16px;
   }
 

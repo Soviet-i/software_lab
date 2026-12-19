@@ -110,7 +110,6 @@ function rowClassName({ row }: { row: DisasterReport }) {
   return row.code === activeCode.value && inspectorOpen.value ? 'is-selected-row' : ''
 }
 
-// Chart click synchronizes directly with top shared filters (toggle on/off)
 function handleChartSelect(field: 'category' | 'source' | 'carrier', ev: { data: unknown }) {
   const code = (ev.data as { code?: string } | null)?.code
   if (!code) return
@@ -120,46 +119,44 @@ function handleChartSelect(field: 'category' | 'source' | 'carrier', ev: { data:
 
 const activeChips = computed(() => {
   const list: Array<{ key: keyof typeof filters | 'dateRange'; label: string }> = []
-  if (filters.region.trim()) list.push({ key: 'region', label: `地理前缀 ${filters.region.trim()}` })
-  if (filters.eventCode.trim()) list.push({ key: 'eventCode', label: `震情码 ${filters.eventCode.trim()}` })
+  if (filters.region.trim()) list.push({ key: 'region', label: `地理前缀：${filters.region.trim()}` })
+  if (filters.eventCode.trim()) list.push({ key: 'eventCode', label: `震情码：${filters.eventCode.trim()}` })
   if (filters.category) {
     list.push({
       key: 'category',
-      label: `大类 ${filters.category}·${dicts.resolveLabel('class', filters.category) || ''}`,
+      label: `灾害大类：${dicts.resolveLabel('class', filters.category) || filters.category}`,
     })
   }
   if (filters.source) {
     list.push({
       key: 'source',
-      label: `来源 ${filters.source}·${dicts.resolveLabel('source', filters.source) || ''}`,
+      label: `报送来源：${dicts.resolveLabel('source', filters.source) || filters.source}`,
     })
   }
   if (filters.carrier) {
     list.push({
       key: 'carrier',
-      label: `载体 ${filters.carrier}·${dicts.resolveLabel('carrier', filters.carrier) || ''}`,
+      label: `数据载体：${dicts.resolveLabel('carrier', filters.carrier) || filters.carrier}`,
     })
   }
   if (dateRange.value && dateRange.value.length === 2) {
     list.push({
       key: 'dateRange',
-      label: `接收 ${formatDateTime(dateRange.value[0].toISOString(), false)} → ${formatDateTime(dateRange.value[1].toISOString(), false)}`,
+      label: `接收时段：${formatDateTime(dateRange.value[0].toISOString(), false)} 至 ${formatDateTime(dateRange.value[1].toISOString(), false)}`,
     })
   }
   return list
 })
 
 const topCarrier = computed(() => {
-  if (stats.value.carriers.length === 0) return '—'
+  if (stats.value.carriers.length === 0) return '暂无'
   const sorted = [...stats.value.carriers].sort((a, b) => b.count - a.count)
-  return `${sorted[0].name} (${sorted[0].count})`
+  return `${sorted[0].name}（${sorted[0].count}）`
 })
 
 const categoryChartOption = computed(() =>
   buildHorizontalBarOption(stats.value.categories, {
-    barColor: '#0F2942',
     activeCode: filters.category,
-    usePalette: true,
     labelWidth: 112,
   }),
 )
@@ -168,9 +165,8 @@ const sourceChartOption = computed(() =>
   buildHorizontalBarOption(
     [...stats.value.sources].sort((a, b) => b.count - a.count).slice(0, 8),
     {
-      barColor: '#0F766E',
       activeCode: filters.source,
-      labelWidth: 124,
+      labelWidth: 128,
     },
   ),
 )
@@ -188,16 +184,16 @@ onMounted(async () => {
 
 <template>
   <div class="dashboard-console">
-    <!-- Top Shared Filter & Command Strip -->
-    <section class="carto-panel-strong filter-panel">
+    <!-- Shared Filter Panel -->
+    <section class="carto-panel filter-panel">
       <div class="panel-header-strip">
         <div class="head-meta">
-          <span class="kicker">SITUATION STATISTICS // SHARED FILTER</span>
-          <span class="head-hint">图表分组点击实时联动下方有效记录与顶部筛选条件</span>
+          <span class="panel-heading">态势统计与共享筛选</span>
+          <span class="panel-subnote">点击图表分组可实时联动筛选条件与下方列表</span>
         </div>
         <div class="head-btns">
-          <el-button size="small" @click="openInRecords">转至分屏检索台 →</el-button>
-          <el-button size="small" type="primary" :loading="loading" @click="loadData">刷新统计</el-button>
+          <el-button size="small" @click="openInRecords">转至分屏检索台</el-button>
+          <el-button size="small" type="primary" :loading="loading" @click="loadData">刷新数据</el-button>
         </div>
       </div>
 
@@ -208,7 +204,7 @@ onMounted(async () => {
             size="small"
             clearable
             class="mono-input"
-            placeholder="地理前缀 (2/4/6/9/12位)"
+            placeholder="地理前缀（2/4/6/9/12位）"
             @keyup.enter="loadData"
           />
           <el-input
@@ -216,7 +212,7 @@ onMounted(async () => {
             size="small"
             clearable
             class="mono-input"
-            placeholder="震情码 (26位)"
+            placeholder="震情码（26位）"
             @keyup.enter="loadData"
           />
           <el-select v-model="filters.category" size="small" clearable placeholder="灾害大类" @change="loadData">
@@ -247,7 +243,7 @@ onMounted(async () => {
             v-model="dateRange"
             size="small"
             type="datetimerange"
-            range-separator="→"
+            range-separator="至"
             start-placeholder="接收起始"
             end-placeholder="接收截止"
             @change="loadData"
@@ -256,91 +252,108 @@ onMounted(async () => {
 
         <div class="filter-status-row">
           <div class="chips-strip">
-            <span class="mono count-readout">VALID TOTAL = <strong>{{ stats.total }}</strong></span>
-            <span v-for="chip in activeChips" :key="chip.key" class="filter-chip mono">
-              <span>{{ chip.label }}</span>
-              <button type="button" class="chip-x" :aria-label="`移除 ${chip.label}`" @click="removeChip(chip.key)">×</button>
-            </span>
+            <span class="count-readout">共 <strong class="mono">{{ stats.total }}</strong> 条有效记录</span>
+            <TransitionGroup name="chip-fade" tag="div" class="chip-list">
+              <span v-for="chip in activeChips" :key="chip.key" class="filter-chip">
+                <span>{{ chip.label }}</span>
+                <button type="button" class="chip-x" :aria-label="`移除${chip.label}`" @click="removeChip(chip.key)">×</button>
+              </span>
+            </TransitionGroup>
           </div>
           <div class="filter-ops">
             <el-button size="small" @click="resetFilters">清空</el-button>
-            <el-button size="small" type="primary" @click="loadData">执行查询</el-button>
+            <el-button size="small" type="primary" @click="loadData">查询</el-button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 4-Cell Crisp KPI Strip (Border Grid, Zero Shadow) -->
-    <section class="carto-panel kpi-strip" v-loading="loading">
+    <!-- Compact High-Contrast 4-Cell KPI Strip (30px numerals) -->
+    <section class="carto-panel kpi-strip" :class="{ 'is-refreshing': loading }">
       <div class="kpi-cell">
-        <span class="kicker">VALID RECORDS</span>
+        <span class="kpi-label">有效灾情总数</span>
         <strong class="kpi-num mono">{{ stats.total }}</strong>
-        <span class="kpi-sub">有效期内记录总计</span>
+        <span class="kpi-sub">当前筛选范围内未过期记录</span>
       </div>
       <div class="kpi-cell">
-        <span class="kicker">DISASTER CLASSES</span>
-        <strong class="kpi-num mono">{{ stats.categories.length }}<span class="kpi-denom">/5</span></strong>
-        <span class="kpi-sub">已上报灾害大类覆盖</span>
+        <span class="kpi-label">覆盖灾害大类</span>
+        <strong class="kpi-num mono">{{ stats.categories.length }}<span class="kpi-denom"> / 5</span></strong>
+        <span class="kpi-sub">震情 · 伤亡 · 房屋 · 生命线 · 次生</span>
       </div>
       <div class="kpi-cell">
-        <span class="kicker">ACTIVE SOURCES</span>
+        <span class="kpi-label">活跃报送来源</span>
         <strong class="kpi-num mono">{{ stats.sources.length }}</strong>
-        <span class="kpi-sub">活跃报送机构与感知源</span>
+        <span class="kpi-sub">含指挥部、感知网与地方地震局</span>
       </div>
       <div class="kpi-cell">
-        <span class="kicker">PRIMARY CARRIER</span>
-        <strong class="kpi-num kpi-num-sm mono">{{ topCarrier }}</strong>
-        <span class="kpi-sub">共 {{ stats.carriers.length }} 类标准载体</span>
+        <span class="kpi-label">主要数据载体</span>
+        <strong class="kpi-num kpi-num-sm">{{ topCarrier }}</strong>
+        <span class="kpi-sub">覆盖 {{ stats.carriers.length }} 种标准载体</span>
       </div>
     </section>
 
-    <!-- 3 ECharts Analysis Panels -->
+    <!-- 3 ECharts Analysis Panels (Charts stay mounted to prevent empty-filter flicker) -->
     <section class="charts-grid">
       <article class="carto-panel chart-panel">
         <div class="panel-header-strip">
-          <span class="chart-title">灾害大类分布</span>
-          <span class="kicker">CLICK TO FILTER</span>
+          <span class="panel-heading">灾害大类分布</span>
+          <span class="panel-subnote">点击柱条筛选</span>
         </div>
-        <div class="chart-body">
-          <EChartBox
-            v-if="stats.categories.length > 0"
-            :option="categoryChartOption"
-            height="248px"
-            @select="(e) => handleChartSelect('category', e)"
-          />
-          <div v-else class="empty-chart mono">NO VALID DATA</div>
+        <div class="chart-stage">
+          <div class="chart-canvas-wrap" :class="{ 'is-empty': stats.categories.length === 0 }">
+            <EChartBox
+              :option="categoryChartOption"
+              height="244px"
+              @select="(e) => handleChartSelect('category', e)"
+            />
+          </div>
+          <Transition name="soft-fade">
+            <div v-if="stats.categories.length === 0" class="chart-empty-overlay">
+              <span>当前筛选条件下暂无数据</span>
+            </div>
+          </Transition>
         </div>
       </article>
 
       <article class="carto-panel chart-panel">
         <div class="panel-header-strip">
-          <span class="chart-title">报送来源分布 (TOP 8)</span>
-          <span class="kicker">CLICK TO FILTER</span>
+          <span class="panel-heading">报送来源分布（前 8 项）</span>
+          <span class="panel-subnote">点击柱条筛选</span>
         </div>
-        <div class="chart-body">
-          <EChartBox
-            v-if="stats.sources.length > 0"
-            :option="sourceChartOption"
-            height="248px"
-            @select="(e) => handleChartSelect('source', e)"
-          />
-          <div v-else class="empty-chart mono">NO VALID DATA</div>
+        <div class="chart-stage">
+          <div class="chart-canvas-wrap" :class="{ 'is-empty': stats.sources.length === 0 }">
+            <EChartBox
+              :option="sourceChartOption"
+              height="244px"
+              @select="(e) => handleChartSelect('source', e)"
+            />
+          </div>
+          <Transition name="soft-fade">
+            <div v-if="stats.sources.length === 0" class="chart-empty-overlay">
+              <span>当前筛选条件下暂无数据</span>
+            </div>
+          </Transition>
         </div>
       </article>
 
       <article class="carto-panel chart-panel chart-carrier">
         <div class="panel-header-strip">
-          <span class="chart-title">载体类型构成</span>
-          <span class="kicker">CLICK TO FILTER</span>
+          <span class="panel-heading">载体类型构成</span>
+          <span class="panel-subnote">点击扇区筛选</span>
         </div>
-        <div class="chart-body">
-          <EChartBox
-            v-if="stats.carriers.length > 0"
-            :option="carrierChartOption"
-            height="248px"
-            @select="(e) => handleChartSelect('carrier', e)"
-          />
-          <div v-else class="empty-chart mono">NO VALID DATA</div>
+        <div class="chart-stage">
+          <div class="chart-canvas-wrap" :class="{ 'is-empty': stats.carriers.length === 0 }">
+            <EChartBox
+              :option="carrierChartOption"
+              height="244px"
+              @select="(e) => handleChartSelect('carrier', e)"
+            />
+          </div>
+          <Transition name="soft-fade">
+            <div v-if="stats.carriers.length === 0" class="chart-empty-overlay">
+              <span>当前筛选条件下暂无数据</span>
+            </div>
+          </Transition>
         </div>
       </article>
     </section>
@@ -349,71 +362,68 @@ onMounted(async () => {
     <section class="carto-panel ledger-panel">
       <div class="panel-header-strip">
         <div class="head-meta">
-          <span class="chart-title">联动有效报文列表</span>
-          <span class="head-hint">点击任意行在右侧无遮罩抽屉展开五段编码与原件</span>
+          <span class="panel-heading">联动有效记录</span>
+          <span class="panel-subnote">点击任意行在右侧展开四段编码解析与原件</span>
         </div>
         <el-button size="small" link type="primary" @click="openInRecords">
-          查看全部 {{ stats.total }} 条记录 →
+          查看全部 {{ stats.total }} 条记录
         </el-button>
       </div>
 
-      <el-table
-        :data="recent"
-        empty-text="当前筛选条件下无有效记录"
-        :row-class-name="rowClassName"
-        @row-click="(row: DisasterReport) => inspectRow(row.code)"
-      >
-        <el-table-column label="36 位统一编码（五段色标）" min-width="368">
-          <template #default="{ row }">
-            <CodeAnatomyBar :code="row.code" compact />
-          </template>
-        </el-table-column>
+      <div class="table-stage" :class="{ 'is-refreshing': loading }">
+        <el-table
+          :data="recent"
+          empty-text="当前筛选条件下暂无有效记录"
+          :row-class-name="rowClassName"
+          @row-click="(row: DisasterReport) => inspectRow(row.code)"
+        >
+          <el-table-column label="36 位统一编码" min-width="326">
+            <template #default="{ row }">
+              <CodeAnatomyBar :code="row.code" compact />
+            </template>
+          </el-table-column>
 
-        <el-table-column label="行政区划 / 发震时刻" min-width="200">
-          <template #default="{ row }">
-            <div class="cell-main">{{ row.region.name }}</div>
-            <div class="cell-sub mono">{{ formatDateTime(row.occurredAt, false) }}</div>
-          </template>
-        </el-table-column>
+          <el-table-column label="震情地点 / 发震时刻" min-width="210">
+            <template #default="{ row }">
+              <div class="cell-main">{{ row.region.name }}</div>
+              <div class="cell-sub mono">{{ formatDateTime(row.occurredAt, false) }}</div>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="灾害分类 / 指标" min-width="180">
-          <template #default="{ row }">
-            <div class="cell-main">{{ row.category.name }} · {{ row.subtype.name }}</div>
-            <div class="cell-sub">{{ row.indicator.name }}</div>
-          </template>
-        </el-table-column>
+          <el-table-column label="灾害分类 / 指标" min-width="176">
+            <template #default="{ row }">
+              <div class="cell-main">{{ row.category.name }} · {{ row.subtype.name }}</div>
+              <div class="cell-sub">{{ row.indicator.name }}</div>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="载体" width="84">
-          <template #default="{ row }">
-            <span class="carrier-badge mono">{{ row.carrier.code }}·{{ row.carrier.name }}</span>
-          </template>
-        </el-table-column>
+          <el-table-column label="报送来源 / 载体" min-width="196">
+            <template #default="{ row }">
+              <div class="cell-main">{{ row.source.name }}</div>
+              <div class="cell-sub">{{ row.carrier.name }}</div>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="有效期状态" width="164">
-          <template #default="{ row }">
-            <span
-              class="status-chip"
-              :class="
-                computeValidity(row.receivedAt, row.expiresAt).status === 'valid'
-                  ? 'ok'
-                  : computeValidity(row.receivedAt, row.expiresAt).status === 'expiring'
-                    ? 'warn'
-                    : 'danger'
-              "
-            >
-              {{ computeValidity(row.receivedAt, row.expiresAt).remainingLabel }}
-            </span>
-          </template>
-        </el-table-column>
+          <el-table-column label="有效期状态" width="142">
+            <template #default="{ row }">
+              <span
+                class="ttl-plain"
+                :class="computeValidity(row.receivedAt, row.expiresAt).status"
+              >
+                {{ computeValidity(row.receivedAt, row.expiresAt).remainingLabel }}
+              </span>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="操作" width="74" align="right">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click.stop="inspectRow(row.code)">
-              溯源
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+          <el-table-column label="操作" width="70" align="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click.stop="inspectRow(row.code)">
+                溯源
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
 
     <!-- Unmasked Right Side Inspector -->
@@ -450,11 +460,6 @@ onMounted(async () => {
   gap: 6px 12px;
 }
 
-.head-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 .head-btns {
   display: flex;
   align-items: center;
@@ -462,7 +467,7 @@ onMounted(async () => {
 }
 
 .filter-body {
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -481,38 +486,44 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 8px 12px;
   padding-top: 8px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border-divider);
 }
 
 .chips-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.chip-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
 .count-readout {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-secondary);
-  margin-right: 4px;
 }
 
 .count-readout strong {
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 13.5px;
 }
 
 .filter-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 6px;
-  border: 1px solid var(--brand-primary);
-  border-radius: 2px;
+  padding: 2px 7px;
+  border: 1px solid #b6c8dc;
+  border-radius: 3px;
   background: var(--brand-primary-soft);
   color: var(--brand-primary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .chip-x {
@@ -530,49 +541,58 @@ onMounted(async () => {
   gap: 6px;
 }
 
-/* KPI Strip */
+/* Compact Authoritative KPI Strip (30px numerals) */
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   overflow: hidden;
+  transition: opacity var(--dur-fast) var(--ease-smooth);
 }
 
 .kpi-cell {
-  padding: 14px 16px;
+  padding: 11px 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-right: 1px solid var(--border-subtle);
+  gap: 3px;
+  border-right: 1px solid var(--border-divider);
 }
 
 .kpi-cell:last-child {
   border-right: 0;
 }
 
+.kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
 .kpi-num {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
 }
 
 .kpi-num-sm {
-  font-size: 18px;
-  padding: 4px 0 3px;
+  font-size: 22px;
+  line-height: 1.3;
+  padding-top: 4px;
 }
 
 .kpi-denom {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   color: var(--text-muted);
 }
 
 .kpi-sub {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
 }
 
-/* Charts */
+/* Charts with smooth non-teardown empty overlay */
 .charts-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -580,22 +600,28 @@ onMounted(async () => {
   min-width: 0;
 }
 
-.chart-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.chart-body {
-  padding: 12px 12px 8px;
+.chart-stage {
+  position: relative;
+  padding: 10px 12px 8px;
+  min-height: 262px;
   min-width: 0;
 }
 
-.empty-chart {
-  height: 248px;
+.chart-canvas-wrap {
+  transition: opacity var(--dur-base) var(--ease-smooth);
+}
+
+.chart-canvas-wrap.is-empty {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chart-empty-overlay {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-muted);
 }
 
@@ -604,28 +630,21 @@ onMounted(async () => {
   overflow: hidden;
 }
 
+.table-stage {
+  min-height: 200px;
+  transition: opacity var(--dur-fast) var(--ease-smooth);
+}
+
 .cell-main {
   font-weight: 500;
   color: var(--text-primary);
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .cell-sub {
   font-size: 11.5px;
   color: var(--text-muted);
-  line-height: 1.3;
-}
-
-.carrier-badge {
-  display: inline-block;
-  padding: 2px 6px;
-  border: 1px solid var(--seg-carrier-border);
-  border-radius: 2px;
-  background: var(--seg-carrier-bg);
-  color: var(--seg-carrier-text);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.35;
 }
 
 :deep(.el-table__row) {
@@ -657,7 +676,7 @@ onMounted(async () => {
 
   .kpi-cell:nth-child(1),
   .kpi-cell:nth-child(2) {
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-divider);
   }
 
   .filter-grid {
@@ -674,7 +693,7 @@ onMounted(async () => {
 
   .kpi-cell {
     border-right: 0;
-    border-bottom: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-divider);
   }
 
   .kpi-cell:last-child {

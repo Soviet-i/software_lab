@@ -88,7 +88,6 @@ async function fetchList() {
     const data = await mshdApi.listReports(buildFilter(), page.value, size.value)
     items.value = data.items
     total.value = data.total
-    // On desktop split-pane mode, auto-select the first row for immediate inspection
     if (isWideDesktop.value) {
       const stillPresent = selectedCode.value && data.items.some((i) => i.code === selectedCode.value)
       if (!stillPresent) {
@@ -161,30 +160,30 @@ function jumpToDashboard() {
 
 const activeChips = computed(() => {
   const list: Array<{ key: keyof typeof filters | 'dateRange'; label: string }> = []
-  if (filters.region.trim()) list.push({ key: 'region', label: `地理前缀 ${filters.region.trim()}` })
-  if (filters.eventCode.trim()) list.push({ key: 'eventCode', label: `震情码 ${filters.eventCode.trim()}` })
+  if (filters.region.trim()) list.push({ key: 'region', label: `地理前缀：${filters.region.trim()}` })
+  if (filters.eventCode.trim()) list.push({ key: 'eventCode', label: `震情码：${filters.eventCode.trim()}` })
   if (filters.category) {
     list.push({
       key: 'category',
-      label: `大类 ${filters.category}·${dicts.resolveLabel('class', filters.category) || ''}`,
+      label: `灾害大类：${dicts.resolveLabel('class', filters.category) || filters.category}`,
     })
   }
   if (filters.source) {
     list.push({
       key: 'source',
-      label: `来源 ${filters.source}·${dicts.resolveLabel('source', filters.source) || ''}`,
+      label: `报送来源：${dicts.resolveLabel('source', filters.source) || filters.source}`,
     })
   }
   if (filters.carrier) {
     list.push({
       key: 'carrier',
-      label: `载体 ${filters.carrier}·${dicts.resolveLabel('carrier', filters.carrier) || ''}`,
+      label: `数据载体：${dicts.resolveLabel('carrier', filters.carrier) || filters.carrier}`,
     })
   }
   if (dateRange.value && dateRange.value.length === 2) {
     list.push({
       key: 'dateRange',
-      label: `接收 ${formatDateTime(dateRange.value[0].toISOString(), false)} → ${formatDateTime(dateRange.value[1].toISOString(), false)}`,
+      label: `接收时段：${formatDateTime(dateRange.value[0].toISOString(), false)} 至 ${formatDateTime(dateRange.value[1].toISOString(), false)}`,
     })
   }
   return list
@@ -212,11 +211,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="records-workbench">
-    <!-- Top Unified Filter & Exact Lookup Bar -->
-    <section class="carto-panel-strong query-panel">
+    <!-- Single 36-Digit Direct Lookup + Shared Multi-Condition Filter -->
+    <section class="carto-panel query-panel">
       <div class="panel-header-strip">
         <div class="head-left">
-          <span class="kicker">DISASTER LEDGER // SPLIT-PANE TRACE</span>
+          <span class="panel-heading">灾情检索与溯源</span>
           <form class="exact-inline" @submit.prevent="handleExactLookup">
             <el-input
               v-model="exactCode"
@@ -224,9 +223,9 @@ onBeforeUnmount(() => {
               maxlength="36"
               clearable
               class="mono-input exact-input"
-              placeholder="精确 36 位编码直达解码..."
+              placeholder="输入 36 位统一编码直达溯源..."
             />
-            <el-button size="small" type="primary" native-type="submit">解码</el-button>
+            <el-button size="small" type="primary" native-type="submit">直查</el-button>
           </form>
         </div>
         <div class="head-right">
@@ -242,7 +241,7 @@ onBeforeUnmount(() => {
             size="small"
             clearable
             class="mono-input"
-            placeholder="地理前缀 (2/4/6/9/12位)"
+            placeholder="地理前缀（2/4/6/9/12位）"
             @keyup.enter="applySearch"
           />
           <el-input
@@ -250,7 +249,7 @@ onBeforeUnmount(() => {
             size="small"
             clearable
             class="mono-input"
-            placeholder="震情码 (26位)"
+            placeholder="震情码（26位）"
             @keyup.enter="applySearch"
           />
           <el-select v-model="filters.category" size="small" clearable placeholder="灾害大类" @change="applySearch">
@@ -281,7 +280,7 @@ onBeforeUnmount(() => {
             v-model="dateRange"
             size="small"
             type="datetimerange"
-            range-separator="→"
+            range-separator="至"
             start-placeholder="接收起始"
             end-placeholder="接收截止"
             @change="applySearch"
@@ -290,11 +289,13 @@ onBeforeUnmount(() => {
 
         <div class="filter-bar-foot">
           <div class="chips-strip">
-            <span class="mono total-readout">MATCHED = <strong>{{ total }}</strong></span>
-            <span v-for="chip in activeChips" :key="chip.key" class="filter-chip mono">
-              <span>{{ chip.label }}</span>
-              <button type="button" class="chip-x" :aria-label="`移除 ${chip.label}`" @click="removeChip(chip.key)">×</button>
-            </span>
+            <span class="total-readout">共 <strong class="mono">{{ total }}</strong> 条有效记录</span>
+            <TransitionGroup name="chip-fade" tag="div" class="chip-list">
+              <span v-for="chip in activeChips" :key="chip.key" class="filter-chip">
+                <span>{{ chip.label }}</span>
+                <button type="button" class="chip-x" :aria-label="`移除${chip.label}`" @click="removeChip(chip.key)">×</button>
+              </span>
+            </TransitionGroup>
           </div>
           <div class="filter-btns">
             <el-button size="small" @click="clearFilters">重置</el-button>
@@ -304,73 +305,67 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- Left Ledger Table + Right Fixed Split-Pane Inspector (Zero Modal Mask) -->
+    <!-- Left Ledger + Right Fixed Split-Pane Inspector -->
     <div class="split-workspace" :class="{ 'has-pane': isWideDesktop }">
-      <section class="carto-panel ledger-col" v-loading="loading">
-        <el-table
-          :data="items"
-          empty-text="当前条件下无有效灾情记录"
-          :row-class-name="rowClassName"
-          @row-click="(row: DisasterReport) => selectRecord(row.code)"
-        >
-          <el-table-column label="36 位统一编码" min-width="314">
-            <template #default="{ row }">
-              <CodeAnatomyBar :code="row.code" compact />
-            </template>
-          </el-table-column>
+      <section class="carto-panel ledger-col">
+        <div class="table-stage" :class="{ 'is-refreshing': loading }">
+          <el-table
+            :data="items"
+            empty-text="当前筛选条件下暂无有效灾情记录"
+            :row-class-name="rowClassName"
+            @row-click="(row: DisasterReport) => selectRecord(row.code)"
+          >
+            <el-table-column label="36 位统一编码" min-width="324">
+              <template #default="{ row }">
+                <CodeAnatomyBar :code="row.code" compact />
+              </template>
+            </el-table-column>
 
-          <el-table-column label="震情地点 / 发震时刻" min-width="162">
-            <template #default="{ row }">
-              <div class="cell-main">{{ row.region.name }}</div>
-              <div class="cell-sub mono">{{ formatDateTime(row.occurredAt, false) }}</div>
-            </template>
-          </el-table-column>
+            <el-table-column label="震情地点 / 发震时刻" min-width="174">
+              <template #default="{ row }">
+                <div class="cell-main" :title="row.region.name">{{ row.region.name }}</div>
+                <div class="cell-sub mono">{{ formatDateTime(row.occurredAt, false) }}</div>
+              </template>
+            </el-table-column>
 
-          <el-table-column label="灾情指标" min-width="148">
-            <template #default="{ row }">
-              <div class="cell-main">{{ row.category.name }} · {{ row.subtype.name }}</div>
-              <div class="cell-sub">{{ row.indicator.name }}</div>
-            </template>
-          </el-table-column>
+            <el-table-column label="灾情指标" min-width="138">
+              <template #default="{ row }">
+                <div class="cell-main">{{ row.category.name }} · {{ row.subtype.name }}</div>
+                <div class="cell-sub">{{ row.indicator.name }}</div>
+              </template>
+            </el-table-column>
 
-          <el-table-column label="载体 / 来源" min-width="148">
-            <template #default="{ row }">
-              <div class="cell-main-inline">
-                <span class="carrier-mini mono">{{ row.carrier.code }}·{{ row.carrier.name }}</span>
-                <span class="source-name" :title="row.source.name">{{ row.source.name }}</span>
-              </div>
-              <div class="cell-sub">
-                <span v-if="row.content" class="snippet">{{ row.content }}</span>
-                <span v-else-if="row.file" class="snippet mono">{{ row.file.name.slice(-12) }}</span>
-              </div>
-            </template>
-          </el-table-column>
+            <el-table-column label="报送来源 / 载体" min-width="172">
+              <template #default="{ row }">
+                <div class="cell-main" :title="row.source.name">{{ row.source.name }}</div>
+                <div class="cell-sub">
+                  <span class="carrier-text">{{ row.carrier.name }}</span>
+                  <span v-if="row.content" class="snippet">· {{ row.content }}</span>
+                  <span v-else-if="row.file" class="snippet mono">· {{ row.file.name.slice(-10) }}</span>
+                </div>
+              </template>
+            </el-table-column>
 
-          <el-table-column label="有效期状态" width="142">
-            <template #default="{ row }">
-              <span
-                class="status-chip"
-                :class="
-                  computeValidity(row.receivedAt, row.expiresAt).status === 'valid'
-                    ? 'ok'
-                    : computeValidity(row.receivedAt, row.expiresAt).status === 'expiring'
-                      ? 'warn'
-                      : 'danger'
-                "
-              >
-                {{ computeValidity(row.receivedAt, row.expiresAt).remainingLabel }}
-              </span>
-            </template>
-          </el-table-column>
+            <el-table-column label="有效期状态" width="136">
+              <template #default="{ row }">
+                <span
+                  class="ttl-plain"
+                  :class="computeValidity(row.receivedAt, row.expiresAt).status"
+                >
+                  {{ computeValidity(row.receivedAt, row.expiresAt).remainingLabel }}
+                </span>
+              </template>
+            </el-table-column>
 
-          <el-table-column v-if="!isWideDesktop" label="操作" width="66" align="right" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="primary" size="small" @click.stop="selectRecord(row.code)">
-                溯源
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+            <el-table-column v-if="!isWideDesktop" label="操作" width="64" align="right" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click.stop="selectRecord(row.code)">
+                  溯源
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
 
         <div class="pager-bar">
           <el-pagination
@@ -438,7 +433,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   flex: 1;
-  max-width: 440px;
+  max-width: 420px;
   min-width: 220px;
 }
 
@@ -453,7 +448,7 @@ onBeforeUnmount(() => {
 }
 
 .filter-body {
-  padding: 12px 14px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -472,37 +467,44 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px 12px;
   padding-top: 8px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border-divider);
 }
 
 .chips-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.chip-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
 .total-readout {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-secondary);
-  margin-right: 4px;
 }
 
 .total-readout strong {
   color: var(--text-primary);
+  font-size: 13.5px;
 }
 
 .filter-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 6px;
-  border: 1px solid var(--brand-primary);
-  border-radius: 2px;
+  padding: 2px 7px;
+  border: 1px solid #b6c8dc;
+  border-radius: 3px;
   background: var(--brand-primary-soft);
   color: var(--brand-primary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .chip-x {
@@ -530,7 +532,7 @@ onBeforeUnmount(() => {
 }
 
 .split-workspace.has-pane {
-  grid-template-columns: minmax(0, 1fr) 418px;
+  grid-template-columns: minmax(0, 1fr) 416px;
 }
 
 .ledger-col {
@@ -538,26 +540,15 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+.table-stage {
+  min-height: 360px;
+  transition: opacity var(--dur-fast) var(--ease-smooth);
+}
+
 .cell-main {
   font-weight: 500;
   color: var(--text-primary);
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cell-main-inline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.source-name {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-primary);
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -566,20 +557,16 @@ onBeforeUnmount(() => {
 .cell-sub {
   font-size: 11.5px;
   color: var(--text-muted);
-  line-height: 1.3;
+  line-height: 1.35;
   display: flex;
   align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 
-.carrier-mini {
-  padding: 0 5px;
-  border: 1px solid var(--seg-carrier-border);
-  border-radius: 2px;
-  background: var(--seg-carrier-bg);
+.carrier-text {
   color: var(--seg-carrier-text);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 500;
   flex-shrink: 0;
 }
 
@@ -587,7 +574,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 150px;
+  min-width: 0;
 }
 
 .pager-bar {
@@ -595,7 +582,7 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   padding: 10px 14px;
   background: var(--bg-panel-muted);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-divider);
 }
 
 :deep(.el-table__row) {
@@ -608,7 +595,7 @@ onBeforeUnmount(() => {
   }
 
   .split-workspace.has-pane {
-    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-columns: minmax(0, 1fr) 392px;
   }
 }
 

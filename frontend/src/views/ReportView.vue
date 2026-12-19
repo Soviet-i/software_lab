@@ -29,7 +29,6 @@ const builderOpen = ref(false)
 const submitting = ref(false)
 const fieldErrors = reactive<Record<string, string>>({})
 const lastErrorField = ref<string | null>(null)
-const lastHttpStatus = ref<number | null>(null)
 const receipts = ref<ReportReceipt[]>([])
 
 const builder = reactive({
@@ -65,7 +64,6 @@ watch(
 function clearErrors() {
   for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
   lastErrorField.value = null
-  lastHttpStatus.value = null
 }
 
 function applyBuilderCode() {
@@ -139,13 +137,12 @@ const anatomyMeanings = computed<SegmentMeanings | null>(() => {
   return {
     geo: s.regionName,
     time: s.occurredAtDisplay,
-    source: s.sourceName || '未知/已停用',
-    carrier: s.carrierName || '未知/已停用',
+    source: s.sourceName || '未知或已停用',
+    carrier: s.carrierName || '未知或已停用',
     disaster: `${s.categoryName || '?'}·${s.subtypeName || '?'}·${s.indicatorName || '?'}`,
   }
 })
 
-// Pinpoint faulty segments automatically for R4 validation
 const liveErrorSegments = computed<CodeSegmentKey[]>(() => {
   const errs: CodeSegmentKey[] = []
   if (parsedPreview.value && !parsedPreview.value.ok) {
@@ -175,7 +172,6 @@ function handlePickedFile(file: File | null) {
   if (file.size > MAX_UPLOAD_BYTES) {
     fieldErrors.file = `文件大小 ${formatBytes(file.size)} 超过 10 MiB 上限`
     lastErrorField.value = 'file'
-    lastHttpStatus.value = 413
     return
   }
   const check = extractFileCode(file.name)
@@ -188,7 +184,7 @@ function handlePickedFile(file: File | null) {
   selectedFile.value = file
   codeInput.value = check.code
   contentInput.value = ''
-  ElMessage.success('已从文件名解析 36 位统一编码')
+  ElMessage.success('已从文件名识别 36 位统一编码')
 }
 
 function onFileChange(ev: Event) {
@@ -220,12 +216,12 @@ async function handleSubmit() {
       return
     }
     if (!contentInput.value.trim()) {
-      fieldErrors.content = '文字载体必须提交非空指标原文（判定规则 R2）'
+      fieldErrors.content = '文字载体必须提交非空指标原文'
       lastErrorField.value = 'content'
       return
     }
   } else if (!selectedFile.value) {
-    fieldErrors.file = `非文字载体“${carrierSpec.value.label}”需上传匹配文件（判定规则 R5）`
+    fieldErrors.file = `载体“${carrierSpec.value.label}”需上传匹配格式的文件`
     lastErrorField.value = 'file'
     return
   }
@@ -238,9 +234,8 @@ async function handleSubmit() {
       file: isTextCarrier.value ? null : selectedFile.value,
       collectedAt: collectedAt.value ? formatIsoBeijing(collectedAt.value) : null,
     })
-    lastHttpStatus.value = 201
     receipts.value.unshift(receipt)
-    ElMessage.success('HTTP 201 · 报送成功并已生成回执')
+    ElMessage.success('报送成功，已生成入库回执')
     if (isTextCarrier.value) contentInput.value = ''
     else selectedFile.value = null
   } catch (err) {
@@ -248,9 +243,8 @@ async function handleSubmit() {
     const key = apiErr.field || 'request'
     fieldErrors[key] = apiErr.message || '报送校验未通过'
     lastErrorField.value = key
-    lastHttpStatus.value = apiErr.status || 400
     if (apiErr.status === 409) {
-      ElMessage.warning(`HTTP 409 · ${apiErr.message}`)
+      ElMessage.warning(`冲突：${apiErr.message}`)
     } else {
       ElMessage.error(apiErr.message || '报送失败')
     }
@@ -270,26 +264,26 @@ onMounted(async () => {
 
 <template>
   <div class="report-console">
-    <!-- Top Live Code Anatomy Monitor (Always visible across top for immediate R4 error pinpointing) -->
-    <section class="carto-panel-strong anatomy-banner">
+    <!-- Top Live 4-Segment Code Anatomy Banner -->
+    <section class="carto-panel anatomy-banner">
       <div class="panel-header-strip">
         <div class="head-left">
-          <span class="kicker">INGESTION CONSOLE // R1–R8 VALIDATION</span>
+          <span class="panel-heading">四段式统一编码解析（36 位）</span>
           <span
             v-if="codeInput.trim()"
-            class="status-chip mono"
+            class="status-chip"
             :class="parsedPreview?.ok && liveErrorSegments.length === 0 && !lastErrorField ? 'ok' : 'danger'"
           >
             {{
               parsedPreview?.ok && liveErrorSegments.length === 0 && !lastErrorField
-                ? 'CODE STRUCTURE OK'
-                : 'SEGMENT ERROR DETECTED'
+                ? '编码校验通过'
+                : '检测到编码错段'
             }}
           </span>
         </div>
         <div class="head-actions">
           <el-button size="small" @click="builderOpen = !builderOpen">
-            {{ builderOpen ? '收起拼码器' : '五段拼码器' }}
+            {{ builderOpen ? '收起拼码助手' : '四段拼码助手' }}
           </el-button>
           <el-button size="small" type="primary" plain @click="fillSampleQinghai">填入青海样例</el-button>
         </div>
@@ -298,6 +292,7 @@ onMounted(async () => {
       <div class="banner-body">
         <CodeAnatomyBar
           :code="codeInput"
+          layout="strip"
           :meanings="anatomyMeanings"
           :error-field="effectiveErrorField"
           :error-segments="liveErrorSegments"
@@ -306,89 +301,91 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- Main 2-Column Split: Left Form + Right Verification & Receipts -->
+    <!-- Main 2-Column Split: Form + Pre-flight Checklist & Receipts -->
     <div class="report-grid">
       <section class="carto-panel form-panel">
         <div class="panel-header-strip">
-          <span class="panel-title">报文录入与载体提交</span>
+          <span class="panel-heading">灾情录入与提交</span>
           <span class="mono len-readout" :class="{ ok: codeInput.trim().length === 36 }">
-            LEN {{ codeInput.trim().length }}/36
+            已输入 {{ codeInput.trim().length }} / 36 位
           </span>
         </div>
 
         <div class="form-body">
           <!-- Collapsible Guided Builder -->
-          <div v-if="builderOpen" class="builder-box">
-            <div class="builder-head">
-              <span class="kicker">GUIDED 36-DIGIT ASSEMBLER</span>
-              <el-button size="small" type="primary" @click="applyBuilderCode">装配至编码框</el-button>
+          <Transition name="panel-expand">
+            <div v-if="builderOpen" class="builder-box">
+              <div class="builder-head">
+                <span class="builder-title">可视化拼码助手</span>
+                <el-button size="small" type="primary" @click="applyBuilderCode">装配至编码框</el-button>
+              </div>
+              <div class="builder-grid">
+                <label class="b-field">
+                  <span>震情·地理码（1–12 位）</span>
+                  <el-input v-model="builder.region12" size="small" maxlength="12" class="mono-input" />
+                </label>
+                <label class="b-field">
+                  <span>震情·发震时间（13–26 位）</span>
+                  <el-input v-model="builder.occurredAtRaw" size="small" maxlength="14" class="mono-input" />
+                </label>
+                <label class="b-field">
+                  <span>来源码（27–29 位）</span>
+                  <el-select v-model="builder.source" size="small" filterable>
+                    <el-option
+                      v-for="s in dicts.map.source.filter((x) => x.enabled)"
+                      :key="s.code"
+                      :label="`${s.code} · ${s.name}`"
+                      :value="s.code"
+                    />
+                  </el-select>
+                </label>
+                <label class="b-field">
+                  <span>载体码（30 位）</span>
+                  <el-select v-model="builder.carrier" size="small">
+                    <el-option
+                      v-for="c in dicts.map.carrier.filter((x) => x.enabled)"
+                      :key="c.code"
+                      :label="`${c.code} · ${c.name}`"
+                      :value="c.code"
+                    />
+                  </el-select>
+                </label>
+                <label class="b-field">
+                  <span>灾害大类（31 位）</span>
+                  <el-select v-model="builder.category" size="small">
+                    <el-option
+                      v-for="k in dicts.map.class.filter((x) => x.enabled)"
+                      :key="k.code"
+                      :label="`${k.code} · ${k.name}`"
+                      :value="k.code"
+                    />
+                  </el-select>
+                </label>
+                <label class="b-field">
+                  <span>灾害子类（32–33 位）</span>
+                  <el-select v-model="builder.subtype" size="small">
+                    <el-option
+                      v-for="st in filteredSubtypes"
+                      :key="st.code"
+                      :label="`${st.code} · ${st.name}`"
+                      :value="st.code"
+                    />
+                  </el-select>
+                </label>
+                <label class="b-field b-span">
+                  <span>灾情指标（34–36 位）</span>
+                  <el-select v-model="builder.indicator" size="small">
+                    <el-option
+                      v-for="ind in filteredIndicators"
+                      :key="ind.code"
+                      :label="`${ind.code} · ${ind.name}`"
+                      :value="ind.code"
+                    />
+                  </el-select>
+                </label>
+              </div>
             </div>
-            <div class="builder-grid">
-              <label class="b-field">
-                <span>地理码（1–12位）</span>
-                <el-input v-model="builder.region12" size="small" maxlength="12" class="mono-input" />
-              </label>
-              <label class="b-field">
-                <span>发震时间（13–26位）</span>
-                <el-input v-model="builder.occurredAtRaw" size="small" maxlength="14" class="mono-input" />
-              </label>
-              <label class="b-field">
-                <span>来源码（27–29位）</span>
-                <el-select v-model="builder.source" size="small" filterable>
-                  <el-option
-                    v-for="s in dicts.map.source.filter((x) => x.enabled)"
-                    :key="s.code"
-                    :label="`${s.code} · ${s.name}`"
-                    :value="s.code"
-                  />
-                </el-select>
-              </label>
-              <label class="b-field">
-                <span>载体码（30位）</span>
-                <el-select v-model="builder.carrier" size="small">
-                  <el-option
-                    v-for="c in dicts.map.carrier.filter((x) => x.enabled)"
-                    :key="c.code"
-                    :label="`${c.code} · ${c.name}`"
-                    :value="c.code"
-                  />
-                </el-select>
-              </label>
-              <label class="b-field">
-                <span>灾害大类（31位）</span>
-                <el-select v-model="builder.category" size="small">
-                  <el-option
-                    v-for="k in dicts.map.class.filter((x) => x.enabled)"
-                    :key="k.code"
-                    :label="`${k.code} · ${k.name}`"
-                    :value="k.code"
-                  />
-                </el-select>
-              </label>
-              <label class="b-field">
-                <span>灾害子类（32–33位）</span>
-                <el-select v-model="builder.subtype" size="small">
-                  <el-option
-                    v-for="st in filteredSubtypes"
-                    :key="st.code"
-                    :label="`${st.code} · ${st.name}`"
-                    :value="st.code"
-                  />
-                </el-select>
-              </label>
-              <label class="b-field b-span">
-                <span>灾情指标（34–36位）</span>
-                <el-select v-model="builder.indicator" size="small">
-                  <el-option
-                    v-for="ind in filteredIndicators"
-                    :key="ind.code"
-                    :label="`${ind.code} · ${ind.name}`"
-                    :value="ind.code"
-                  />
-                </el-select>
-              </label>
-            </div>
-          </div>
+          </Transition>
 
           <div class="field-group">
             <label for="code-field" class="field-label">36 位统一编码</label>
@@ -407,8 +404,8 @@ onMounted(async () => {
           <!-- Carrier 0: Text Payload -->
           <div v-if="isTextCarrier" class="field-group">
             <div class="label-row">
-              <label for="content-field" class="field-label">指标原文（载体 0 · 文字）</label>
-              <span class="field-hint">保留原始计量单位（如 500平方米 / M7.4）</span>
+              <label for="content-field" class="field-label">指标原文（文字载体）</label>
+              <span class="field-hint">保留计量单位，例如 500平方米、M7.4</span>
             </div>
             <el-input
               id="content-field"
@@ -424,8 +421,8 @@ onMounted(async () => {
           <!-- Carrier 1-4: Graphite File Upload Container -->
           <div v-else class="field-group">
             <div class="label-row">
-              <span class="field-label">附件上传（载体 {{ activeCarrier }} · {{ carrierSpec.label }}）</span>
-              <span class="field-hint mono">{{ carrierSpec.mimeHint }} · MAX 10 MiB</span>
+              <span class="field-label">附件上传（{{ carrierSpec.label }}载体）</span>
+              <span class="field-hint">{{ carrierSpec.mimeHint }} · 单文件上限 10 MiB</span>
             </div>
             <div
               class="upload-frame"
@@ -443,9 +440,9 @@ onMounted(async () => {
                 @change="onFileChange"
               />
               <template v-if="!selectedFile">
-                <div class="uf-kicker mono">DROP OR SELECT BINARY PAYLOAD</div>
+                <div class="uf-title">点击选择或拖拽文件至此</div>
                 <div class="uf-desc">
-                  文件必须命名为 <span class="mono">36位统一编码.{{ carrierSpec.extensions[0] }}</span>
+                  文件需以 36 位统一编码命名，例如 <span class="mono">统一编码.{{ carrierSpec.extensions[0] }}</span>
                 </div>
               </template>
               <template v-else>
@@ -461,8 +458,8 @@ onMounted(async () => {
 
           <div class="field-group">
             <div class="label-row">
-              <label class="field-label">采集时间（可选 · 北京时间 UTC+8）</label>
-              <span class="field-hint">缺省留空</span>
+              <label class="field-label">采集时间（选填 · UTC+8）</label>
+              <span class="field-hint">未填写则留空</span>
             </div>
             <el-date-picker
               v-model="collectedAt"
@@ -473,30 +470,30 @@ onMounted(async () => {
           </div>
 
           <div v-if="errorList.length > 0" class="error-strip">
-            <span class="mono err-badge">HTTP {{ lastHttpStatus || 400 }} · {{ errorList[0].field }}</span>
+            <span class="err-badge">校验未通过</span>
             <span>{{ errorList[0].message }}</span>
           </div>
 
           <div class="submit-bar">
             <el-button type="primary" :loading="submitting" @click="handleSubmit">
-              执行校验并提交入库
+              校验并提交报送
             </el-button>
-            <span class="submit-note">重报同码有效记录将返回 HTTP 409 并保留原数据</span>
+            <span class="submit-note">重报同码有效记录将提示冲突并保留原内容</span>
           </div>
         </div>
       </section>
 
-      <!-- Right Column: Pre-submit Checklist & Receipt Ledger -->
+      <!-- Right Column: Pre-submit Dictionary Check & Receipts -->
       <div class="side-stack">
         <section class="carto-panel check-panel">
           <div class="panel-header-strip">
-            <span class="panel-title">字典命中核验</span>
-            <span class="kicker">PRE-FLIGHT</span>
+            <span class="panel-heading">字典核验</span>
+            <span class="panel-subnote">提交前实时比对</span>
           </div>
           <div class="check-body">
-            <div v-if="!codeInput.trim()" class="empty-note">输入 36 位编码后即时比对六类字典启用状态。</div>
+            <div v-if="!codeInput.trim()" class="empty-note">输入 36 位编码后即时核对各段字典启用状态。</div>
             <div v-else-if="parsedPreview && !parsedPreview.ok" class="err-box">
-              <span class="status-chip danger mono">R4 · {{ parsedPreview.error.errorField }}</span>
+              <span class="status-chip danger">编码格式错误</span>
               <p>{{ parsedPreview.error.errorMessage }}</p>
             </div>
             <table v-else-if="decodedSegments" class="verify-table">
@@ -513,7 +510,7 @@ onMounted(async () => {
                 </tr>
                 <tr>
                   <td class="vt-seg mono">27–29</td>
-                  <td>{{ decodedSegments.sourceName || '未定义/停用' }} <span class="mono muted">({{ decodedSegments.sourceCode }})</span></td>
+                  <td>{{ decodedSegments.sourceName || '未定义或已停用' }} <span class="mono muted">({{ decodedSegments.sourceCode }})</span></td>
                   <td class="vt-st">
                     <span class="status-chip" :class="decodedSegments.sourceOk ? 'ok' : 'danger'">
                       {{ decodedSegments.sourceOk ? '启用' : '错误' }}
@@ -522,7 +519,7 @@ onMounted(async () => {
                 </tr>
                 <tr>
                   <td class="vt-seg mono">30</td>
-                  <td>{{ decodedSegments.carrierName || '未定义/停用' }} <span class="mono muted">({{ decodedSegments.carrierCode }})</span></td>
+                  <td>{{ decodedSegments.carrierName || '未定义或已停用' }} <span class="mono muted">({{ decodedSegments.carrierCode }})</span></td>
                   <td class="vt-st">
                     <span class="status-chip" :class="decodedSegments.carrierOk ? 'ok' : 'danger'">
                       {{ decodedSegments.carrierOk ? '启用' : '错误' }}
@@ -550,20 +547,20 @@ onMounted(async () => {
 
         <section class="carto-panel receipt-panel">
           <div class="panel-header-strip">
-            <span class="panel-title">本次入库回执</span>
-            <span class="kicker mono">COUNT={{ receipts.length }}</span>
+            <span class="panel-heading">本次入库回执</span>
+            <span class="panel-subnote mono">共 {{ receipts.length }} 条</span>
           </div>
           <div class="receipt-body">
-            <div v-if="receipts.length === 0" class="empty-note">暂无回执记录；提交成功将返回编码、接收时间与到期时间。</div>
+            <div v-if="receipts.length === 0" class="empty-note">暂无回执；提交成功后将记录统一编码、接收时间与到期时间。</div>
             <ul v-else class="receipt-list">
               <li v-for="(r, idx) in receipts" :key="`${r.code}-${idx}`" class="receipt-row">
                 <div class="r-top">
-                  <span class="status-chip ok mono">HTTP 201</span>
+                  <span class="status-chip ok">已入库</span>
                   <span class="mono r-code">{{ r.code }}</span>
                 </div>
                 <div class="r-times mono">
-                  <span>IN {{ formatDateTime(r.receivedAt) }}</span>
-                  <span>EXP {{ formatDateTime(r.expiresAt) }}</span>
+                  <span>接收 {{ formatDateTime(r.receivedAt) }}</span>
+                  <span>到期 {{ formatDateTime(r.expiresAt) }}</span>
                 </div>
               </li>
             </ul>
@@ -595,7 +592,7 @@ onMounted(async () => {
 }
 
 .banner-body {
-  padding: 14px;
+  padding: 14px 16px;
 }
 
 .report-grid {
@@ -605,20 +602,15 @@ onMounted(async () => {
   align-items: start;
 }
 
-.panel-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
 .len-readout {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .len-readout.ok {
   color: #0f766e;
+  font-weight: 600;
 }
 
 .form-body {
@@ -629,10 +621,10 @@ onMounted(async () => {
 }
 
 .builder-box {
-  padding: 12px;
+  padding: 12px 14px;
   background: var(--bg-panel-muted);
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
+  border: 1px solid var(--border-divider);
+  border-radius: 3px;
 }
 
 .builder-head {
@@ -640,6 +632,12 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
+}
+
+.builder-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .builder-grid {
@@ -702,10 +700,11 @@ onMounted(async () => {
   padding: 16px;
   background: #111827;
   border: 1px dashed #475569;
-  border-radius: 2px;
+  border-radius: 3px;
   color: #f8fafc;
   cursor: pointer;
   text-align: center;
+  transition: border-color var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .upload-frame:hover,
@@ -723,11 +722,10 @@ onMounted(async () => {
   min-height: auto;
 }
 
-.uf-kicker {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #cbd5e1;
+.uf-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f8fafc;
 }
 
 .uf-desc {
@@ -754,8 +752,8 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid #f2b4b4;
-  border-radius: 2px;
+  border: 1px solid #f3c0c0;
+  border-radius: 3px;
   background: #fef2f2;
   color: #991b1b;
   font-size: 12.5px;
@@ -765,8 +763,8 @@ onMounted(async () => {
   padding: 1px 6px;
   background: #b91c1c;
   color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
   border-radius: 2px;
 }
 
@@ -791,13 +789,13 @@ onMounted(async () => {
 
 .check-body,
 .receipt-body {
-  padding: 12px 14px;
+  padding: 12px 16px;
 }
 
 .empty-note {
   font-size: 12.5px;
   color: var(--text-muted);
-  padding: 10px 4px;
+  padding: 10px 2px;
 }
 
 .err-box {
@@ -817,7 +815,7 @@ onMounted(async () => {
 
 .verify-table td {
   padding: 8px 6px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #eef2f6;
   vertical-align: middle;
 }
 
@@ -833,7 +831,7 @@ onMounted(async () => {
 }
 
 .vt-st {
-  width: 72px;
+  width: 74px;
   text-align: right;
 }
 
@@ -852,9 +850,9 @@ onMounted(async () => {
 }
 
 .receipt-row {
-  padding: 8px 10px;
-  border: 1px solid #99d5cc;
-  border-radius: 2px;
+  padding: 9px 11px;
+  border: 1px solid #b8e0d8;
+  border-radius: 3px;
   background: #f5fdfa;
   display: flex;
   flex-direction: column;

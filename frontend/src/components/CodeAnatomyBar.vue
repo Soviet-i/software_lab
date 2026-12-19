@@ -20,6 +20,7 @@ const props = withDefaults(
   defineProps<{
     code: string
     compact?: boolean
+    layout?: 'two-row' | 'strip'
     copyable?: boolean
     errorField?: string | null
     errorSegments?: CodeSegmentKey[]
@@ -27,6 +28,7 @@ const props = withDefaults(
   }>(),
   {
     compact: false,
+    layout: 'two-row',
     copyable: true,
     errorField: null,
     errorSegments: () => [],
@@ -55,43 +57,43 @@ interface BlockDef {
 const blocks = computed<BlockDef[]>(() => [
   {
     key: 'geo',
-    range: '1-12',
+    range: '1–12',
     label: '震情·地理',
     value: segs.value.geo || '------------',
     meaning: props.meanings?.geo,
-    tooltip: '震情码·地理（1–12位）：省2+市2+县2+乡3+村3',
+    tooltip: '震情码·地理（1–12 位）：省2 + 市2 + 县2 + 乡3 + 村3',
   },
   {
     key: 'time',
-    range: '13-26',
+    range: '13–26',
     label: '震情·时间',
     value: segs.value.time || '--------------',
     meaning: props.meanings?.time,
-    tooltip: '震情码·时间（13–26位）：北京时间 YYYYMMDDHHmmss',
+    tooltip: '震情码·时间（13–26 位）：北京时间（UTC+8）',
   },
   {
     key: 'source',
-    range: '27-29',
+    range: '27–29',
     label: '来源码',
     value: segs.value.source || '---',
     meaning: props.meanings?.source,
-    tooltip: '来源码（27–29位）：大类1位 + 子类2位',
+    tooltip: '来源码（27–29 位）：大类 1 位 + 子类 2 位',
   },
   {
     key: 'carrier',
     range: '30',
-    label: '载体',
+    label: '载体码',
     value: segs.value.carrier || '-',
     meaning: props.meanings?.carrier,
-    tooltip: '载体码（30位）：0文字 1图像 2音频 3视频 4其他',
+    tooltip: '载体码（30 位）：0 文字 · 1 图像 · 2 音频 · 3 视频 · 4 其他',
   },
   {
     key: 'disaster',
-    range: '31-36',
+    range: '31–36',
     label: '灾情码',
     value: segs.value.disaster || '------',
     meaning: props.meanings?.disaster,
-    tooltip: '灾情码（31–36位）：大类1位 + 子类2位 + 指标3位',
+    tooltip: '灾情码（31–36 位）：大类 1 位 + 子类 2 位 + 指标 3 位',
   },
 ])
 
@@ -117,22 +119,20 @@ async function handleCopy(ev: MouseEvent) {
 </script>
 
 <template>
-  <!-- Compact inline mode for 48px ledger rows -->
+  <!-- Compact single-container mode for table rows (color + 6px gap, zero individual boxes) -->
   <div v-if="compact" class="anatomy-compact">
-    <div class="compact-strip mono">
+    <div class="compact-well mono">
       <el-tooltip
         v-for="b in blocks"
         :key="b.key"
         :content="b.tooltip"
         placement="top"
-        :show-after="300"
+        :show-after="320"
       >
         <span
           class="c-seg"
           :class="[`seg-${b.key}`, { 'is-err': isSegmentError(b.key) }]"
-        >
-          {{ b.value }}
-        </span>
+        >{{ b.value }}</span>
       </el-tooltip>
     </div>
     <button
@@ -140,7 +140,8 @@ async function handleCopy(ev: MouseEvent) {
       type="button"
       class="copy-icon-btn"
       :class="{ copied }"
-      :aria-label="copied ? '已复制' : '复制 36 位编码'"
+      :title="copied ? '已复制' : '复制编码'"
+      :aria-label="copied ? '已复制' : '复制 36 位统一编码'"
       @click="handleCopy"
     >
       <svg v-if="!copied" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
@@ -153,8 +154,8 @@ async function handleCopy(ev: MouseEvent) {
     </button>
   </div>
 
-  <!-- Full Seismic Cartography 5-Segment Anatomy Bar -->
-  <div v-else class="anatomy-full">
+  <!-- Full 4-Segment (5-Subsegment) Anatomy Bar -->
+  <div v-else class="anatomy-full" :class="`layout-${layout}`">
     <div class="anatomy-blocks">
       <div
         v-for="b in blocks"
@@ -166,7 +167,7 @@ async function handleCopy(ev: MouseEvent) {
         <div class="a-ruler mono">
           <span class="a-range">{{ b.range }}</span>
           <span class="a-label">{{ b.label }}</span>
-          <span v-if="isSegmentError(b.key)" class="a-err-tag">ERR</span>
+          <span v-if="isSegmentError(b.key)" class="a-err-tag">错段</span>
         </div>
         <div class="a-digits mono">{{ b.value }}</div>
         <div v-if="hasMeanings" class="a-meaning" :title="b.meaning || '—'">
@@ -178,18 +179,18 @@ async function handleCopy(ev: MouseEvent) {
     <div v-if="copyable && code" class="anatomy-actions">
       <button
         type="button"
-        class="copy-text-btn mono"
+        class="copy-text-btn"
         :class="{ copied }"
         @click="handleCopy"
       >
-        {{ copied ? 'COPIED' : 'COPY 36D' }}
+        {{ copied ? '已复制' : '复制编码' }}
       </button>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Compact Mode (Table Row) */
+/* Compact Mode: Single Light-Gray Container, Text Color + 6px Gap Only */
 .anatomy-compact {
   display: inline-flex;
   align-items: center;
@@ -198,59 +199,50 @@ async function handleCopy(ev: MouseEvent) {
   min-width: 0;
 }
 
-.compact-strip {
+.compact-well {
   display: inline-flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 2px;
-  font-size: 10.5px;
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 3px 7px;
+  background: var(--bg-code-well);
+  border: 1px solid var(--border-divider);
+  border-radius: 3px;
+  font-size: 11px;
   font-weight: 500;
-  line-height: 1.3;
-  min-width: 0;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
 .c-seg {
-  padding: 1px 3px;
-  border-radius: 2px;
-  border: 1px solid transparent;
   white-space: nowrap;
 }
 
 .c-seg.seg-geo {
   color: var(--seg-geo-text);
-  background: var(--seg-geo-bg);
-  border-color: var(--seg-geo-border);
 }
 
 .c-seg.seg-time {
   color: var(--seg-time-text);
-  background: var(--seg-time-bg);
-  border-color: var(--seg-time-border);
 }
 
 .c-seg.seg-source {
   color: var(--seg-source-text);
-  background: var(--seg-source-bg);
-  border-color: var(--seg-source-border);
 }
 
 .c-seg.seg-carrier {
   color: var(--seg-carrier-text);
-  background: var(--seg-carrier-bg);
-  border-color: var(--seg-carrier-border);
   font-weight: 700;
 }
 
 .c-seg.seg-disaster {
   color: var(--seg-disaster-text);
-  background: var(--seg-disaster-bg);
-  border-color: var(--seg-disaster-border);
+  font-weight: 600;
 }
 
 .c-seg.is-err {
   color: #b91c1c !important;
-  background: #fef2f2 !important;
-  border-color: #b91c1c !important;
+  text-decoration: underline;
   font-weight: 700;
 }
 
@@ -261,25 +253,28 @@ async function handleCopy(ev: MouseEvent) {
   width: 22px;
   height: 22px;
   padding: 0;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid transparent;
   border-radius: 2px;
-  background: var(--bg-surface);
-  color: var(--text-secondary);
+  background: transparent;
+  color: var(--text-muted);
   cursor: pointer;
   flex-shrink: 0;
+  transition: color var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth),
+    border-color var(--dur-fast) var(--ease-smooth);
 }
 
 .copy-icon-btn:hover {
-  border-color: var(--border-strong);
+  background: var(--bg-surface);
+  border-color: var(--border-panel);
   color: var(--text-primary);
 }
 
 .copy-icon-btn.copied {
-  border-color: #0f766e;
   color: #0f766e;
 }
 
-/* Full 5-Segment Anatomy Mode */
+/* Full Mode */
 .anatomy-full {
   display: flex;
   flex-direction: column;
@@ -289,22 +284,61 @@ async function handleCopy(ev: MouseEvent) {
   container-type: inline-size;
 }
 
-.anatomy-blocks {
+/* Balanced 2-Row Grid: Row 1 = 2 cols (geo, time); Row 2 = 3 cols (source, carrier, disaster) */
+.layout-two-row .anatomy-blocks {
   display: grid;
-  grid-template-columns: minmax(100px, 1.3fr) minmax(114px, 1.48fr) minmax(66px, 0.82fr) minmax(48px, 0.52fr) minmax(96px, 1.22fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
   width: 100%;
   min-width: 0;
+}
+
+.layout-two-row .a-block.seg-geo,
+.layout-two-row .a-block.seg-time {
+  grid-column: span 3;
+}
+
+.layout-two-row .a-block.seg-source,
+.layout-two-row .a-block.seg-carrier,
+.layout-two-row .a-block.seg-disaster {
+  grid-column: span 2;
+}
+
+/* Wide Single-Row Strip (Report & Dictionaries full-width banner) */
+.layout-strip .anatomy-blocks {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.3fr) minmax(126px, 1.48fr) minmax(84px, 0.9fr) minmax(68px, 0.65fr) minmax(110px, 1.25fr);
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+@container (max-width: 720px) {
+  .layout-strip .anatomy-blocks {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .layout-strip .a-block.seg-geo,
+  .layout-strip .a-block.seg-time {
+    grid-column: span 3;
+  }
+
+  .layout-strip .a-block.seg-source,
+  .layout-strip .a-block.seg-carrier,
+  .layout-strip .a-block.seg-disaster {
+    grid-column: span 2;
+  }
 }
 
 .a-block {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
+  border: 1px solid var(--border-panel);
+  border-radius: 3px;
   overflow: hidden;
   background: var(--bg-surface);
+  transition: border-color var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .a-block.seg-geo {
@@ -329,18 +363,18 @@ async function handleCopy(ev: MouseEvent) {
 
 .a-block.is-err {
   border-color: #b91c1c !important;
-  outline: 1px solid #b91c1c;
+  outline: 1px solid rgba(185, 28, 28, 0.55);
 }
 
 .a-ruler {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 3px 7px;
+  gap: 4px;
+  padding: 3px 8px;
   font-size: 10.5px;
-  line-height: 1.3;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  line-height: 1.35;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
 }
 
 .a-block.seg-geo .a-ruler {
@@ -374,8 +408,7 @@ async function handleCopy(ev: MouseEvent) {
 }
 
 .a-range {
-  font-weight: 700;
-  opacity: 0.9;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -389,16 +422,18 @@ async function handleCopy(ev: MouseEvent) {
   padding: 0 4px;
   background: #b91c1c;
   color: #ffffff;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
   border-radius: 2px;
+  white-space: nowrap;
 }
 
 .a-digits {
-  padding: 5px 6px;
-  font-size: 12px;
+  padding: 6px 8px;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.025em;
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
@@ -407,27 +442,27 @@ async function handleCopy(ev: MouseEvent) {
 
 .a-block.seg-geo .a-digits {
   color: var(--seg-geo-text);
-  background: #f7fafd;
+  background: #f8fbfe;
 }
 
 .a-block.seg-time .a-digits {
   color: var(--seg-time-text);
-  background: #f8fafc;
+  background: #f9fbfc;
 }
 
 .a-block.seg-source .a-digits {
   color: var(--seg-source-text);
-  background: #f5fdfa;
+  background: #f6fdfb;
 }
 
 .a-block.seg-carrier .a-digits {
   color: var(--seg-carrier-text);
-  background: #faf9ff;
+  background: #fbfaff;
 }
 
 .a-block.seg-disaster .a-digits {
   color: var(--seg-disaster-text);
-  background: #fff9f9;
+  background: #fffafa;
 }
 
 .a-block.is-err .a-digits {
@@ -436,8 +471,8 @@ async function handleCopy(ev: MouseEvent) {
 }
 
 .a-meaning {
-  padding: 4px 7px;
-  border-top: 1px solid #e2e8f0;
+  padding: 4px 8px;
+  border-top: 1px solid #eef2f6;
   background: var(--bg-surface);
   font-size: 11.5px;
   color: var(--text-primary);
@@ -452,18 +487,19 @@ async function handleCopy(ev: MouseEvent) {
 }
 
 .copy-text-btn {
-  padding: 3px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-panel);
+  border-radius: 3px;
   background: var(--bg-surface);
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-smooth), color var(--dur-fast) var(--ease-smooth);
 }
 
 .copy-text-btn:hover {
-  border-color: var(--border-strong);
+  border-color: var(--border-hover);
   color: var(--text-primary);
 }
 
@@ -472,26 +508,18 @@ async function handleCopy(ev: MouseEvent) {
   color: #0f766e;
 }
 
-@container (max-width: 490px) {
-  .anatomy-blocks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .a-block.seg-disaster {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 520px) {
-  .compact-strip {
+  .compact-well {
+    flex: 1 1 auto;
+    min-width: 0;
     flex-wrap: wrap;
+    gap: 2px 5px;
+    font-size: 11px;
   }
 
   .a-digits {
     font-size: 11.5px;
     letter-spacing: 0.01em;
-    white-space: normal;
-    word-break: break-all;
   }
 }
 </style>

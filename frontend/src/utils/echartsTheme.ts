@@ -1,12 +1,17 @@
 import type { EChartsOption } from 'echarts'
 import type { StatGroup } from '../types/mshd'
 
-export const CARTO_PALETTE = [
-  '#0F2942',
-  '#B91C1C',
-  '#D97706',
+// Single restrained slate-navy for horizontal bar charts
+export const BAR_PRIMARY_COLOR = '#1E3A5F'
+export const BAR_ACTIVE_COLOR = '#0F2942'
+
+// Low-saturation distinct tones for carrier donut (no rainbow clash with bar charts)
+export const CARRIER_PALETTE = [
+  '#1E3A5F',
+  '#4A6B8A',
   '#0F766E',
-  '#5B21B6',
+  '#6B5B95',
+  '#94A3B8',
 ] as const
 
 export const CARTO_MONO_FONT =
@@ -17,9 +22,9 @@ export const CARTO_SANS_FONT =
 
 const DARK_TOOLTIP = {
   backgroundColor: '#0F172A',
-  borderColor: '#1E293B',
+  borderColor: '#334155',
   borderWidth: 1,
-  borderRadius: 2,
+  borderRadius: 3,
   padding: [8, 12] as [number, number],
   textStyle: {
     color: '#F8FAFC',
@@ -31,38 +36,38 @@ const DARK_TOOLTIP = {
 export function buildHorizontalBarOption(
   rows: StatGroup[],
   options: {
-    barColor: string
     activeCode?: string
-    usePalette?: boolean
     labelWidth?: number
-  },
+  } = {},
 ): EChartsOption {
   const sorted = [...rows].sort((a, b) => a.count - b.count)
   const activeCode = options.activeCode || ''
 
   return {
-    color: [...CARTO_PALETTE],
     animationDuration: 260,
+    animationDurationUpdate: 260,
+    animationEasingUpdate: 'cubicOut',
     tooltip: {
       ...DARK_TOOLTIP,
       trigger: 'axis',
       axisPointer: {
         type: 'shadow',
-        shadowStyle: { color: 'rgba(15, 41, 66, 0.05)' },
+        shadowStyle: { color: 'rgba(30, 58, 95, 0.05)' },
       },
       formatter: (params: unknown) => {
         const list = params as Array<{ name: string; value: number; data?: { code?: string } }>
         const item = list[0]
         if (!item) return ''
         const code = item.data?.code ?? ''
-        return `<div style="font-family:${CARTO_MONO_FONT};font-size:11px;color:#94A3B8;margin-bottom:2px">CODE ${code}</div>
+        const isSelected = Boolean(activeCode && activeCode === code)
+        return `<div style="font-size:11px;color:#94A3B8;margin-bottom:2px">编码 <span style="font-family:${CARTO_MONO_FONT}">${code}</span></div>
           <div>${item.name}：<strong style="font-family:${CARTO_MONO_FONT}">${item.value}</strong> 条</div>
-          <div style="font-size:11px;color:#CBD5E1;margin-top:3px">点击联动筛选条件</div>`
+          <div style="font-size:11px;color:#CBD5E1;margin-top:3px">${isSelected ? '再次点击取消筛选' : '点击按此项筛选'}</div>`
       },
     },
     grid: {
       top: 8,
-      right: 38,
+      right: 36,
       bottom: 20,
       left: 8,
       containLabel: true,
@@ -70,7 +75,7 @@ export function buildHorizontalBarOption(
     xAxis: {
       type: 'value',
       minInterval: 1,
-      axisLine: { show: true, lineStyle: { color: '#CBD5E1' } },
+      axisLine: { show: true, lineStyle: { color: '#D5DCE4' } },
       axisTick: { show: false },
       splitLine: {
         lineStyle: {
@@ -79,7 +84,7 @@ export function buildHorizontalBarOption(
         },
       },
       axisLabel: {
-        color: '#475569',
+        color: '#64748B',
         fontFamily: CARTO_MONO_FONT,
         fontSize: 11,
       },
@@ -87,7 +92,7 @@ export function buildHorizontalBarOption(
     yAxis: {
       type: 'category',
       data: sorted.map((r) => r.name),
-      axisLine: { show: true, lineStyle: { color: '#CBD5E1' } },
+      axisLine: { show: true, lineStyle: { color: '#D5DCE4' } },
       axisTick: { show: false },
       axisLabel: {
         color: '#0F172A',
@@ -102,17 +107,15 @@ export function buildHorizontalBarOption(
         type: 'bar',
         barWidth: 16,
         cursor: 'pointer',
-        data: sorted.map((r, idx) => {
-          const baseColor = options.usePalette
-            ? CARTO_PALETTE[(sorted.length - 1 - idx) % CARTO_PALETTE.length]
-            : options.barColor
+        data: sorted.map((r) => {
+          const isSelected = Boolean(activeCode && activeCode === r.code)
           const isDimmed = Boolean(activeCode && activeCode !== r.code)
           return {
             value: r.count,
             code: r.code,
             itemStyle: {
-              color: baseColor,
-              opacity: isDimmed ? 0.28 : 1,
+              color: isSelected ? BAR_ACTIVE_COLOR : BAR_PRIMARY_COLOR,
+              opacity: isDimmed ? 0.24 : 1,
               borderRadius: [0, 2, 2, 0],
             },
           }
@@ -120,7 +123,7 @@ export function buildHorizontalBarOption(
         label: {
           show: true,
           position: 'right',
-          color: '#0F172A',
+          color: '#334155',
           fontFamily: CARTO_MONO_FONT,
           fontWeight: 600,
           fontSize: 11.5,
@@ -136,17 +139,20 @@ export function buildCarrierDonutOption(
 ): EChartsOption {
   const active = activeCode || ''
   return {
-    color: [...CARTO_PALETTE],
+    color: [...CARRIER_PALETTE],
     animationDuration: 260,
+    animationDurationUpdate: 260,
+    animationEasingUpdate: 'cubicOut',
     tooltip: {
       ...DARK_TOOLTIP,
       trigger: 'item',
       formatter: (params: unknown) => {
         const p = params as { name: string; value: number; percent: number; data?: { code?: string } }
         const code = p.data?.code ?? ''
-        return `<div style="font-family:${CARTO_MONO_FONT};font-size:11px;color:#94A3B8;margin-bottom:2px">CARRIER ${code}</div>
-          <div>${p.name}：<strong style="font-family:${CARTO_MONO_FONT}">${p.value}</strong> 条 (${p.percent}%)</div>
-          <div style="font-size:11px;color:#CBD5E1;margin-top:3px">点击联动筛选条件</div>`
+        const isSelected = Boolean(active && active === code)
+        return `<div style="font-size:11px;color:#94A3B8;margin-bottom:2px">载体码 <span style="font-family:${CARTO_MONO_FONT}">${code}</span></div>
+          <div>${p.name}：<strong style="font-family:${CARTO_MONO_FONT}">${p.value}</strong> 条（${p.percent}%）</div>
+          <div style="font-size:11px;color:#CBD5E1;margin-top:3px">${isSelected ? '再次点击取消筛选' : '点击按此载体筛选'}</div>`
       },
     },
     legend: {
@@ -178,7 +184,7 @@ export function buildCarrierDonutOption(
           formatter: '{b} {c}',
           fontSize: 11.5,
           fontFamily: CARTO_MONO_FONT,
-          color: '#0F172A',
+          color: '#334155',
         },
         labelLine: {
           length: 10,
@@ -190,8 +196,8 @@ export function buildCarrierDonutOption(
           value: r.count,
           code: r.code,
           itemStyle: {
-            color: CARTO_PALETTE[i % CARTO_PALETTE.length],
-            opacity: active && active !== r.code ? 0.28 : 1,
+            color: CARRIER_PALETTE[i % CARRIER_PALETTE.length],
+            opacity: active && active !== r.code ? 0.24 : 1,
           },
         })),
       },

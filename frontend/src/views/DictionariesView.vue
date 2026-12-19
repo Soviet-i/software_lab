@@ -18,12 +18,12 @@ const loading = ref(false)
 const testCode = ref(SAMPLE_QINGHAI_CODE)
 
 const tabs: Array<{ kind: DictionaryKind; label: string; editable: boolean; hint: string }> = [
-  { kind: 'region', label: '行政区划', editable: true, hint: '前缀长度 2/4/6/9/12 位数字' },
-  { kind: 'source', label: '报送来源', editable: true, hint: '3 位数字（1位大类+2位子类）' },
+  { kind: 'region', label: '行政区划', editable: true, hint: '前缀长度 2、4、6、9 或 12 位数字' },
+  { kind: 'source', label: '报送来源', editable: true, hint: '3 位数字（1 位大类 + 2 位子类）' },
   { kind: 'carrier', label: '载体类型', editable: false, hint: '系统固定 5 种载体' },
   { kind: 'class', label: '灾害大类', editable: false, hint: '系统固定 5 大类' },
-  { kind: 'subtype', label: '灾害子类', editable: false, hint: '大类 + 2位子类' },
-  { kind: 'indicator', label: '灾情指标', editable: true, hint: '4 位数字（1位大类+3位指标）' },
+  { kind: 'subtype', label: '灾害子类', editable: false, hint: '按灾害大类区分（大类 + 2 位子类）' },
+  { kind: 'indicator', label: '灾情指标', editable: true, hint: '4 位数字（1 位大类 + 3 位指标码）' },
 ]
 
 const currentTabMeta = computed(() => tabs.find((t) => t.kind === activeKind.value)!)
@@ -54,7 +54,6 @@ async function reloadCurrent() {
   }
 }
 
-// Inline non-modal editor panel (sharp right/top bar)
 const editorOpen = ref(false)
 const isNew = ref(true)
 const saving = ref(false)
@@ -106,7 +105,7 @@ async function saveEntry() {
     return
   }
   if (activeKind.value === 'indicator' && !/^[0-9]{4}$/.test(key)) {
-    formError.value = '指标键必须为 4 位数字（1位大类 + 3位指标码）'
+    formError.value = '指标键必须为 4 位数字（1 位大类 + 3 位指标码）'
     return
   }
 
@@ -136,7 +135,6 @@ async function toggleEnabled(entry: DictionaryEntry) {
   }
 }
 
-// Live 36-digit verifier using CodeAnatomyBar
 const verifierState = computed(() => {
   const raw = testCode.value.trim()
   if (!raw) return null
@@ -165,12 +163,12 @@ const verifierState = computed(() => {
     ok: errSegs.length === 0,
     errorField: null,
     errorSegments: errSegs,
-    message: errSegs.length === 0 ? '全部编码段在当前启用字典中有效' : '存在未定义或已停用的字典段（红框标示）',
+    message: errSegs.length === 0 ? '全部编码段在当前启用字典中有效' : '存在未定义或已停用的字典段',
     meanings: {
       geo: dicts.resolveRegion(d.regionCode),
       time: d.occurredAtDisplay,
-      source: sEntry?.name || '未知/停用',
-      carrier: cEntry?.name || '未知/停用',
+      source: sEntry?.name || '未知或停用',
+      carrier: cEntry?.name || '未知或停用',
       disaster: `${kEntry?.name || '?'}·${tEntry?.name || '?'}·${iEntry?.name || '?'}`,
     },
   }
@@ -189,18 +187,18 @@ onMounted(async () => {
 <template>
   <div class="dict-console">
     <!-- Dictionary Table Panel -->
-    <section class="carto-panel-strong dict-main">
+    <section class="carto-panel dict-main">
       <div class="panel-header-strip">
         <div class="head-left">
-          <span class="kicker">CODE DICTIONARIES // 6 TABLES</span>
+          <span class="panel-heading">标准编码字典</span>
           <span class="status-chip" :class="canEditCurrent ? 'ok' : 'muted'">
-            {{ canEditCurrent ? 'CODER 可维护' : '当前只读' }}
+            {{ canEditCurrent ? '可维护' : '只读' }}
           </span>
         </div>
         <div class="head-right">
           <el-button size="small" @click="reloadCurrent">刷新</el-button>
           <el-button v-if="canEditCurrent" size="small" type="primary" @click="openCreate">
-            + 新增{{ currentTabMeta.label }}
+            新增{{ currentTabMeta.label }}
           </el-button>
         </div>
       </div>
@@ -211,36 +209,38 @@ onMounted(async () => {
         </el-tabs>
       </div>
 
-      <!-- Inline Editor Bar (No modal dialog) -->
-      <div v-if="editorOpen && canEditCurrent" class="inline-editor">
-        <div class="editor-head">
-          <span class="kicker">{{ isNew ? 'CREATE ENTRY' : 'UPDATE ENTRY' }} · {{ currentTabMeta.label }}</span>
-          <span class="editor-hint">{{ currentTabMeta.hint }}</span>
-        </div>
-        <div class="editor-fields">
-          <el-input
-            v-model="form.key"
-            size="small"
-            :disabled="!isNew"
-            class="mono-input"
-            placeholder="编码键"
-            style="width: 180px"
-          />
-          <el-input
-            v-model="form.name"
-            size="small"
-            maxlength="128"
-            placeholder="标准中文名称"
-            style="flex: 1; min-width: 200px"
-          />
-          <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
-          <div class="editor-actions">
-            <el-button size="small" @click="editorOpen = false">取消</el-button>
-            <el-button size="small" type="primary" :loading="saving" @click="saveEntry">保存</el-button>
+      <!-- Inline Non-Modal Editor Bar -->
+      <Transition name="panel-expand">
+        <div v-if="editorOpen && canEditCurrent" class="inline-editor">
+          <div class="editor-head">
+            <span class="editor-title">{{ isNew ? '新增' : '编辑' }}{{ currentTabMeta.label }}</span>
+            <span class="editor-hint">{{ currentTabMeta.hint }}</span>
           </div>
+          <div class="editor-fields">
+            <el-input
+              v-model="form.key"
+              size="small"
+              :disabled="!isNew"
+              class="mono-input"
+              placeholder="编码键"
+              style="width: 180px"
+            />
+            <el-input
+              v-model="form.name"
+              size="small"
+              maxlength="128"
+              placeholder="标准中文名称"
+              style="flex: 1; min-width: 200px"
+            />
+            <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
+            <div class="editor-actions">
+              <el-button size="small" @click="editorOpen = false">取消</el-button>
+              <el-button size="small" type="primary" :loading="saving" @click="saveEntry">保存</el-button>
+            </div>
+          </div>
+          <div v-if="formError" class="editor-err">{{ formError }}</div>
         </div>
-        <div v-if="formError" class="editor-err">{{ formError }}</div>
-      </div>
+      </Transition>
 
       <div class="toolbar">
         <div class="tool-left">
@@ -261,46 +261,48 @@ onMounted(async () => {
             />
           </el-select>
         </div>
-        <div class="tool-right mono">
+        <div class="tool-right">
           <span>{{ currentTabMeta.hint }}</span>
-          <span class="count-tag">ROWS={{ filteredEntries.length }}</span>
+          <span class="count-tag">共 <strong class="mono">{{ filteredEntries.length }}</strong> 条</span>
         </div>
       </div>
 
-      <el-table :data="filteredEntries" v-loading="loading" empty-text="暂无匹配字典条目">
-        <el-table-column prop="code" label="标准编码" width="160">
-          <template #default="{ row }">
-            <span class="code-cell mono">{{ row.code }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="name" label="标准中文名称" min-width="260" />
-        <el-table-column label="启用状态" width="120">
-          <template #default="{ row }">
-            <span class="status-chip" :class="row.enabled ? 'ok' : 'muted'">
-              {{ row.enabled ? '已启用' : '已停用' }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="canEditCurrent" label="维护操作" width="140" align="right">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button
-              link
-              :type="row.enabled ? 'warning' : 'success'"
-              size="small"
-              @click="toggleEnabled(row)"
-            >
-              {{ row.enabled ? '停用' : '启用' }}
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="table-stage" :class="{ 'is-refreshing': loading }">
+        <el-table :data="filteredEntries" empty-text="暂无匹配字典条目">
+          <el-table-column prop="code" label="标准编码" width="160">
+            <template #default="{ row }">
+              <span class="code-cell mono">{{ row.code }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="name" label="标准中文名称" min-width="260" />
+          <el-table-column label="启用状态" width="120">
+            <template #default="{ row }">
+              <span class="ttl-plain" :class="row.enabled ? 'valid' : 'disabled-dot'">
+                {{ row.enabled ? '已启用' : '已停用' }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="canEditCurrent" label="维护操作" width="140" align="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button
+                link
+                :type="row.enabled ? 'warning' : 'success'"
+                size="small"
+                @click="toggleEnabled(row)"
+              >
+                {{ row.enabled ? '停用' : '启用' }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
 
     <!-- Live 36-digit Verifier Panel -->
     <section class="carto-panel verifier-panel">
       <div class="panel-header-strip">
-        <span class="kicker">LIVE CODE VERIFIER // 实时字典校验</span>
+        <span class="panel-heading">四段式统一编码实时校验</span>
         <span
           v-if="verifierState"
           class="status-chip"
@@ -316,10 +318,11 @@ onMounted(async () => {
           maxlength="36"
           clearable
           class="mono-input"
-          placeholder="粘贴任意 36 位编码核对当前字典命中状态..."
+          placeholder="粘贴任意 36 位统一编码，核对当前字典命中状态..."
         />
         <CodeAnatomyBar
           :code="testCode"
+          layout="strip"
           :meanings="verifierState?.meanings ?? null"
           :error-field="verifierState?.errorField ?? null"
           :error-segments="verifierState?.errorSegments ?? []"
@@ -350,15 +353,15 @@ onMounted(async () => {
 }
 
 .tabs-bar {
-  padding: 2px 14px 0;
+  padding: 2px 16px 0;
   background: var(--bg-surface);
 }
 
 .inline-editor {
-  padding: 12px 14px;
+  padding: 12px 16px;
   background: #f8fafc;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-strong);
+  border-top: 1px solid var(--border-divider);
+  border-bottom: 1px solid var(--border-panel);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -372,8 +375,14 @@ onMounted(async () => {
   gap: 8px;
 }
 
+.editor-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 .editor-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -401,8 +410,8 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-divider);
 }
 
 .tool-left {
@@ -414,32 +423,45 @@ onMounted(async () => {
 .tool-right {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 11.5px;
+  gap: 12px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .count-tag {
-  padding: 1px 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
+  color: var(--text-secondary);
+}
+
+.count-tag strong {
   color: var(--text-primary);
-  font-weight: 600;
+}
+
+.table-stage {
+  min-height: 240px;
+  transition: opacity var(--dur-fast) var(--ease-smooth);
 }
 
 .code-cell {
   display: inline-block;
-  padding: 2px 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
-  background: var(--bg-panel-muted);
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--bg-code-well);
+  border: 1px solid var(--border-divider);
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
 }
 
+.disabled-dot {
+  color: var(--text-muted);
+}
+
+.disabled-dot::before {
+  background: #94a3b8;
+}
+
 .verifier-body {
-  padding: 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
