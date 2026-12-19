@@ -353,15 +353,26 @@ onMounted(loadAll)
   background: var(--bg-panel-muted) !important;
 }
 
-/* Cleanup Bar */
+/* Cleanup Bar with natural inset left indicator */
 .cleanup-panel {
-  padding: 14px 16px;
-  border-left: 3px solid var(--signal-danger);
+  position: relative;
+  padding: 15px 18px 15px 22px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.cleanup-panel::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--signal-danger);
 }
 
 .cleanup-head {
@@ -388,9 +399,9 @@ onMounted(loadAll)
 
 .self-tag {
   margin-left: 6px;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border: 1px solid #b6c8dc;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--brand-primary-soft);
   color: var(--brand-primary);
   font-size: 11px;

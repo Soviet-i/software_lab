@@ -444,7 +444,7 @@ onMounted(async () => {
 .code-cell {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--bg-code-well);
   border: 1px solid var(--border-divider);
   color: var(--text-primary);

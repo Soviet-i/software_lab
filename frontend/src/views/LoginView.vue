@@ -282,7 +282,7 @@ async function enterDemoRole(role: Role) {
   padding: 14px;
   background: var(--bg-surface);
   border: 1px solid var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -406,9 +406,9 @@ async function enterDemoRole(role: Role) {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border: 1px solid var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: var(--bg-panel-muted);
   cursor: pointer;
   text-align: left;

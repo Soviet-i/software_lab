@@ -5,13 +5,13 @@ import type { StatGroup } from '../types/mshd'
 export const BAR_PRIMARY_COLOR = '#1E3A5F'
 export const BAR_ACTIVE_COLOR = '#0F2942'
 
-// Low-saturation distinct tones for carrier donut (no rainbow clash with bar charts)
+// Distinct yet refined 5-hue palette for carrier donut (clear separation across all 5 carriers)
 export const CARRIER_PALETTE = [
-  '#1E3A5F',
-  '#4A6B8A',
-  '#0F766E',
-  '#6B5B95',
-  '#94A3B8',
+  '#1E3A5F', // 文字 · 深岩蓝
+  '#C2593F', // 图像 · 陶土赤
+  '#D48A1F', // 音频 · 琥珀金
+  '#1B7F79', // 视频 · 松石青
+  '#6C5B9E', // 其他 · 靛岩紫
 ] as const
 
 export const CARTO_MONO_FONT =
@@ -24,7 +24,7 @@ const DARK_TOOLTIP = {
   backgroundColor: '#0F172A',
   borderColor: '#334155',
   borderWidth: 1,
-  borderRadius: 3,
+  borderRadius: 8,
   padding: [8, 12] as [number, number],
   textStyle: {
     color: '#F8FAFC',
@@ -116,7 +116,7 @@ export function buildHorizontalBarOption(
             itemStyle: {
               color: isSelected ? BAR_ACTIVE_COLOR : BAR_PRIMARY_COLOR,
               opacity: isDimmed ? 0.24 : 1,
-              borderRadius: [0, 2, 2, 0],
+              borderRadius: [0, 5, 5, 0],
             },
           }
         }),
@@ -157,10 +157,10 @@ export function buildCarrierDonutOption(
     },
     legend: {
       bottom: 2,
-      icon: 'rect',
-      itemWidth: 10,
-      itemHeight: 10,
-      itemGap: 12,
+      icon: 'roundRect',
+      itemWidth: 11,
+      itemHeight: 11,
+      itemGap: 14,
       textStyle: {
         color: '#475569',
         fontSize: 11.5,
@@ -170,14 +170,14 @@ export function buildCarrierDonutOption(
     series: [
       {
         type: 'pie',
-        radius: ['48%', '70%'],
+        radius: ['48%', '71%'],
         center: ['50%', '43%'],
         cursor: 'pointer',
         avoidLabelOverlap: true,
         itemStyle: {
           borderColor: '#FFFFFF',
-          borderWidth: 2,
-          borderRadius: 2,
+          borderWidth: 2.5,
+          borderRadius: 6,
         },
         label: {
           show: true,

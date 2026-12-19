@@ -11,11 +11,13 @@
   --bg-hover: #f3f6f9;
   --bg-media: #111827;
 
-  /* Restrained Crisp Borders (Softened from harsh near-black) */
-  --border-panel: #d5dce4;
-  --border-subtle: #d5dce4;
-  --border-divider: #e5eaf0;
+  /* Restrained Soft Borders for Natural Edge Transition */
+  --border-panel: #dde3eb;
+  --border-subtle: #dde3eb;
+  --border-divider: #eaeff5;
   --border-hover: #94a3b8;
+  --edge-ambient: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 12px rgba(15, 23, 42, 0.025);
+  --edge-float: 0 6px 20px rgba(15, 23, 42, 0.08);
 
   /* Typography Ink */
   --text-primary: #0f172a;
@@ -61,10 +63,11 @@
   --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Geometry (Strict 2px-4px, zero panel shadows) */
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
+  /* Concentric Rounded Geometry */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --topbar-height: 48px;
 
   /* Motion */
@@ -104,13 +107,13 @@
   --el-text-color-secondary: #475569;
   --el-text-color-placeholder: #94a3b8;
 
-  --el-border-radius-base: 3px;
-  --el-border-radius-small: 2px;
-  --el-border-radius-round: 3px;
-  --el-box-shadow: none;
-  --el-box-shadow-light: none;
-  --el-box-shadow-lighter: none;
-  --el-box-shadow-dark: none;
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-radius-round: 8px;
+  --el-box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  --el-box-shadow-light: 0 4px 14px rgba(15, 23, 42, 0.06);
+  --el-box-shadow-lighter: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --el-box-shadow-dark: 0 8px 24px rgba(15, 23, 42, 0.12);
   --el-font-family: var(--font-sans);
 }
 
@@ -190,13 +193,16 @@ a:hover {
   border: 0;
 }
 
-/* Unified Soft-Border Panels (1px solid #D5DCE4, zero shadow) */
+/* Unified Rounded Panels with Natural Soft Edge Transition */
 .carto-panel,
 .carto-panel-strong {
   background: var(--bg-surface);
   border: 1px solid var(--border-panel);
-  border-radius: var(--radius-sm);
-  box-shadow: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--edge-ambient);
+  overflow: hidden;
+  transition: border-color var(--dur-base) var(--ease-smooth),
+    box-shadow var(--dur-base) var(--ease-smooth);
 }
 
 .panel-header-strip {
@@ -374,8 +380,8 @@ a:hover {
 .el-dialog,
 .el-message-box,
 .el-message {
-  border-radius: var(--radius-sm) !important;
-  box-shadow: none !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--edge-float) !important;
   border: 1px solid var(--border-panel) !important;
 }
 

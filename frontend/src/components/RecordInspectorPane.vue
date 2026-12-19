@@ -312,7 +312,8 @@ function handleDownload() {
   flex-direction: column;
   background: var(--bg-surface);
   border: 1px solid var(--border-panel);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--edge-ambient);
   min-width: 0;
   overflow: hidden;
 }
@@ -325,16 +326,13 @@ function handleDownload() {
 
 .inspector-root.as-drawer {
   position: fixed;
-  top: var(--topbar-height);
-  right: 0;
-  bottom: 0;
+  top: calc(var(--topbar-height) + 8px);
+  right: 8px;
+  bottom: 8px;
   width: 472px;
-  max-width: 100vw;
-  border-radius: 0;
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
-  border-left: 1px solid var(--border-panel);
+  max-width: calc(100vw - 16px);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--edge-float);
   z-index: 45;
 }
 
@@ -363,9 +361,9 @@ function handleDownload() {
 
 .head-btn {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 10px;
   border: 1px solid var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-secondary);
   font-size: 12px;
@@ -398,7 +396,7 @@ function handleDownload() {
   padding: 44px 18px;
   text-align: center;
   border: 1px dashed var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: #fafbfc;
 }
 
@@ -418,7 +416,7 @@ function handleDownload() {
 .inspector-error {
   padding: 18px 14px;
   border: 1px solid #f3c0c0;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: #fef2f2;
   display: flex;
   flex-direction: column;
@@ -484,14 +482,15 @@ function handleDownload() {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--border-divider);
-  border-left: 1px solid var(--border-divider);
+  border: 1px solid var(--border-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--border-divider);
+  gap: 1px;
 }
 
 .kv-item {
-  padding: 8px 10px;
-  border-right: 1px solid var(--border-divider);
-  border-bottom: 1px solid var(--border-divider);
+  padding: 9px 11px;
   background: var(--bg-surface);
   min-width: 0;
 }
@@ -522,23 +521,35 @@ function handleDownload() {
 }
 
 .text-ledger {
-  padding: 12px 14px;
+  position: relative;
+  padding: 12px 14px 12px 18px;
   background: #f8fafc;
   border: 1px solid var(--border-divider);
-  border-left: 3px solid var(--brand-primary);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   font-size: 14px;
   line-height: 1.7;
   color: var(--text-primary);
   white-space: pre-wrap;
   word-break: break-word;
+  overflow: hidden;
+}
+
+.text-ledger::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 3.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-primary);
 }
 
 /* Deep Graphite #111827 Multi-Carrier Media Container */
 .media-shell {
   background: #111827;
-  border: 1px solid #334155;
-  border-radius: 3px;
+  border: 1px solid #263144;
+  border-radius: var(--radius-md);
   overflow: hidden;
   color: #f8fafc;
 }
@@ -575,9 +586,9 @@ function handleDownload() {
 }
 
 .media-dl-btn {
-  padding: 4px 10px;
+  padding: 4px 11px;
   border: 1px solid #475569;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: #1e293b;
   color: #f8fafc;
   font-family: var(--font-sans);
@@ -643,7 +654,7 @@ function handleDownload() {
   width: 44px;
   height: 44px;
   border: 1px solid #334155;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: #1e293b;
   color: #e2e8f0;
   font-size: 11px;
@@ -668,7 +679,7 @@ function handleDownload() {
   display: flex;
   height: 6px;
   border: 1px solid var(--border-divider);
-  border-radius: 2px;
+  border-radius: 999px;
   overflow: hidden;
   background: #f1f5f9;
 }
@@ -698,10 +709,10 @@ function handleDownload() {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  padding: 8px 10px;
+  padding: 9px 11px;
   background: #f8fafc;
   border: 1px solid var(--border-divider);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
 }
 
 .ttl-k {

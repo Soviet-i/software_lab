@@ -624,7 +624,7 @@ onMounted(async () => {
   padding: 12px 14px;
   background: var(--bg-panel-muted);
   border: 1px solid var(--border-divider);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
 }
 
 .builder-head {
@@ -700,7 +700,7 @@ onMounted(async () => {
   padding: 16px;
   background: #111827;
   border: 1px dashed #475569;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   color: #f8fafc;
   cursor: pointer;
   text-align: center;
@@ -751,21 +751,21 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border: 1px solid #f3c0c0;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: #fef2f2;
   color: #991b1b;
   font-size: 12.5px;
 }
 
 .err-badge {
-  padding: 1px 6px;
+  padding: 1px 7px;
   background: #b91c1c;
   color: #ffffff;
   font-size: 11px;
   font-weight: 600;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .submit-bar {
@@ -850,9 +850,9 @@ onMounted(async () => {
 }
 
 .receipt-row {
-  padding: 9px 11px;
+  padding: 10px 12px;
   border: 1px solid #b8e0d8;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: #f5fdfa;
   display: flex;
   flex-direction: column;

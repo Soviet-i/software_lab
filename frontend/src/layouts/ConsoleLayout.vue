@@ -204,12 +204,12 @@ async function handleLogout() {
 }
 
 .brand-code .ver {
-  padding: 1px 5px;
+  padding: 1px 6px;
   background: var(--brand-primary);
   color: #ffffff;
   font-size: 10.5px;
   font-weight: 600;
-  border-radius: 2px;
+  border-radius: 5px;
 }
 
 .bar-divider {
@@ -270,7 +270,7 @@ async function handleLogout() {
   gap: 6px;
   padding: 3px 10px;
   border: 1px solid var(--border-divider);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--bg-panel-muted);
   font-size: 12.5px;
   color: var(--text-secondary);
@@ -303,9 +303,9 @@ async function handleLogout() {
 
 .exit-btn {
   height: 28px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-secondary);
   font-size: 12.5px;

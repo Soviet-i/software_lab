@@ -204,10 +204,10 @@ async function handleCopy(ev: MouseEvent) {
   align-items: center;
   flex: 0 0 auto;
   gap: 6px;
-  padding: 3px 7px;
+  padding: 3px 8px;
   background: var(--bg-code-well);
   border: 1px solid var(--border-divider);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
@@ -250,11 +250,11 @@ async function handleCopy(ev: MouseEvent) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -335,7 +335,7 @@ async function handleCopy(ev: MouseEvent) {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--bg-surface);
   transition: border-color var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) var(--ease-smooth);
@@ -419,13 +419,13 @@ async function handleCopy(ev: MouseEvent) {
 }
 
 .a-err-tag {
-  padding: 0 4px;
+  padding: 0 5px;
   background: #b91c1c;
   color: #ffffff;
   font-family: var(--font-sans);
   font-size: 10px;
   font-weight: 600;
-  border-radius: 2px;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
@@ -487,9 +487,9 @@ async function handleCopy(ev: MouseEvent) {
 }
 
 .copy-text-btn {
-  padding: 3px 10px;
+  padding: 4px 11px;
   border: 1px solid var(--border-panel);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-secondary);
   font-size: 12px;

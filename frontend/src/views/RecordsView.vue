@@ -498,9 +498,9 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 1px solid #b6c8dc;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--brand-primary-soft);
   color: var(--brand-primary);
   font-size: 12px;
