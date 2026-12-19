@@ -44,7 +44,7 @@ public class QueryService {
                    k.name AS category_name, t.name AS subtype_name, i.name AS indicator_name,
                    a.extension, a.media_type, a.byte_count,
                    (SELECT r.name FROM region r
-                    WHERE r.code IN (LEFT(e.region_code, 2), LEFT(e.region_code, 4), LEFT(e.region_code, 6),
+                    WHERE r.enabled AND r.code IN (LEFT(e.region_code, 2), LEFT(e.region_code, 4), LEFT(e.region_code, 6),
                                      LEFT(e.region_code, 9), e.region_code)
                     ORDER BY LENGTH(r.code) DESC LIMIT 1) AS region_name
             FROM (%s) d
