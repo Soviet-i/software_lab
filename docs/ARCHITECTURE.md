@@ -2,6 +2,12 @@
 | --- | --- |
 | AGENTS.md | 仓库协作与文档维护约定 |
 | .gitignore | 忽略临时文件与目录 |
+| .gitattributes | 统一文本文件换行符 |
+| .env.example | 环境变量模板 |
+| README.md | 环境启动与开发说明 |
+| docker-compose.yml | 本地与云端共用的容器编排 |
+| backend/ | Spring Boot 3 后端工程与镜像 |
+| frontend/ | Vue 3 前端工程与 Nginx 镜像 |
 | docs/ARCHITECTURE.md | 项目文件索引 |
 | docs/课程信息.md | 小组名单与提交要求 |
 | docs/PPT文案规划.md | 汇报PPT提纲 |

@@ -1,2 +1,10 @@
 tmp_dont_see/
 docs/tmp_dont_see.md
+.env
+backend/target/
+frontend/node_modules/
+frontend/dist/
+.idea/
+.vscode/
+*.iml
+*.log
