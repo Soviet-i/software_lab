@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import CodeRibbon from '../components/CodeRibbon.vue'
-import RecordDetailDrawer from '../components/RecordDetailDrawer.vue'
+import CodeAnatomyBar from '../components/CodeAnatomyBar.vue'
+import RecordInspectorPane from '../components/RecordInspectorPane.vue'
 import { mshdApi } from '../api/mshd'
 import { useAuthStore } from '../stores/auth'
 import { useDictionaryStore } from '../stores/dictionaries'
@@ -22,8 +22,14 @@ const page = ref(1)
 const size = ref(20)
 const exactCode = ref('')
 const dateRange = ref<[Date, Date] | null>(null)
+
+const selectedCode = ref<string | null>(null)
 const drawerOpen = ref(false)
-const drawerCode = ref<string | null>(null)
+const isWideDesktop = ref(window.innerWidth >= 1180)
+
+function handleResize() {
+  isWideDesktop.value = window.innerWidth >= 1180
+}
 
 const filters = reactive({
   eventCode: '',
@@ -82,9 +88,15 @@ async function fetchList() {
     const data = await mshdApi.listReports(buildFilter(), page.value, size.value)
     items.value = data.items
     total.value = data.total
+    // On desktop split-pane mode, auto-select the first row for immediate inspection
+    if (isWideDesktop.value) {
+      const stillPresent = selectedCode.value && data.items.some((i) => i.code === selectedCode.value)
+      if (!stillPresent) {
+        selectedCode.value = data.items[0]?.code ?? null
+      }
+    }
   } catch (err) {
-    const apiErr = err as ApiError
-    ElMessage.error(apiErr.message || '查询失败')
+    ElMessage.error((err as ApiError).message || '灾情列表查询失败')
   } finally {
     loading.value = false
   }
@@ -111,6 +123,17 @@ function removeChip(key: keyof typeof filters | 'dateRange') {
   syncRoute(true)
 }
 
+function selectRecord(code: string) {
+  selectedCode.value = code
+  if (!isWideDesktop.value) {
+    drawerOpen.value = true
+  }
+}
+
+function rowClassName({ row }: { row: DisasterReport }) {
+  return row.code === selectedCode.value ? 'is-selected-row' : ''
+}
+
 function handleExactLookup() {
   const cleaned = exactCode.value.trim()
   if (!cleaned) return
@@ -119,15 +142,15 @@ function handleExactLookup() {
     ElMessage.warning(parsed.error.errorMessage)
     return
   }
-  openDetail(parsed.data.value)
+  selectRecord(parsed.data.value)
 }
 
-function openDetail(code: string) {
-  drawerCode.value = code
-  drawerOpen.value = true
+function handleFilterEvent(eventCode: string) {
+  filters.eventCode = eventCode
+  syncRoute(true)
 }
 
-function goBackToStats() {
+function jumpToDashboard() {
   const f = buildFilter()
   const query: Record<string, string> = {}
   for (const [k, v] of Object.entries(f)) {
@@ -138,28 +161,30 @@ function goBackToStats() {
 
 const activeChips = computed(() => {
   const list: Array<{ key: keyof typeof filters | 'dateRange'; label: string }> = []
-  if (filters.region.trim()) {
-    list.push({ key: 'region', label: `地区前缀：${filters.region.trim()}` })
-  }
-  if (filters.eventCode.trim()) {
-    list.push({ key: 'eventCode', label: `震情码：${filters.eventCode.trim()}` })
-  }
+  if (filters.region.trim()) list.push({ key: 'region', label: `地理前缀 ${filters.region.trim()}` })
+  if (filters.eventCode.trim()) list.push({ key: 'eventCode', label: `震情码 ${filters.eventCode.trim()}` })
   if (filters.category) {
-    const name = dicts.resolveLabel('class', filters.category) || filters.category
-    list.push({ key: 'category', label: `大类：${name}` })
+    list.push({
+      key: 'category',
+      label: `大类 ${filters.category}·${dicts.resolveLabel('class', filters.category) || ''}`,
+    })
   }
   if (filters.source) {
-    const name = dicts.resolveLabel('source', filters.source) || filters.source
-    list.push({ key: 'source', label: `来源：${name}` })
+    list.push({
+      key: 'source',
+      label: `来源 ${filters.source}·${dicts.resolveLabel('source', filters.source) || ''}`,
+    })
   }
   if (filters.carrier) {
-    const name = dicts.resolveLabel('carrier', filters.carrier) || filters.carrier
-    list.push({ key: 'carrier', label: `载体：${name}` })
+    list.push({
+      key: 'carrier',
+      label: `载体 ${filters.carrier}·${dicts.resolveLabel('carrier', filters.carrier) || ''}`,
+    })
   }
   if (dateRange.value && dateRange.value.length === 2) {
     list.push({
       key: 'dateRange',
-      label: `接收：${formatDateTime(dateRange.value[0].toISOString(), false)} 至 ${formatDateTime(dateRange.value[1].toISOString(), false)}`,
+      label: `接收 ${formatDateTime(dateRange.value[0].toISOString(), false)} → ${formatDateTime(dateRange.value[1].toISOString(), false)}`,
     })
   }
   return list
@@ -174,356 +199,452 @@ watch(
 )
 
 onMounted(async () => {
+  window.addEventListener('resize', handleResize)
   hydrateFromRoute()
   await dicts.ensureLoaded().catch(() => undefined)
   await fetchList()
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize)
+})
 </script>
 
 <template>
-  <div class="records-page">
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">灾情检索与溯源</h1>
-        <p class="page-subtitle">支持按 36 位统一编码直达原件，或组合震情、地区、来源、载体、大类与接收时段查询有效数据。</p>
+  <div class="records-workbench">
+    <!-- Top Unified Filter & Exact Lookup Bar -->
+    <section class="carto-panel-strong query-panel">
+      <div class="panel-header-strip">
+        <div class="head-left">
+          <span class="kicker">DISASTER LEDGER // SPLIT-PANE TRACE</span>
+          <form class="exact-inline" @submit.prevent="handleExactLookup">
+            <el-input
+              v-model="exactCode"
+              size="small"
+              maxlength="36"
+              clearable
+              class="mono-input exact-input"
+              placeholder="精确 36 位编码直达解码..."
+            />
+            <el-button size="small" type="primary" native-type="submit">解码</el-button>
+          </form>
+        </div>
+        <div class="head-right">
+          <el-button v-if="auth.canStats" size="small" @click="jumpToDashboard">返回统计研判</el-button>
+          <el-button size="small" :loading="loading" @click="fetchList">刷新</el-button>
+        </div>
       </div>
-      <div class="header-actions">
-        <el-button v-if="auth.canStats" @click="goBackToStats">在看板中查看</el-button>
-        <el-button type="primary" :loading="loading" @click="fetchList">刷新列表</el-button>
+
+      <div class="filter-body">
+        <div class="filter-grid">
+          <el-input
+            v-model="filters.region"
+            size="small"
+            clearable
+            class="mono-input"
+            placeholder="地理前缀 (2/4/6/9/12位)"
+            @keyup.enter="applySearch"
+          />
+          <el-input
+            v-model="filters.eventCode"
+            size="small"
+            clearable
+            class="mono-input"
+            placeholder="震情码 (26位)"
+            @keyup.enter="applySearch"
+          />
+          <el-select v-model="filters.category" size="small" clearable placeholder="灾害大类" @change="applySearch">
+            <el-option
+              v-for="item in dicts.map.class"
+              :key="item.code"
+              :label="`${item.code} · ${item.name}`"
+              :value="item.code"
+            />
+          </el-select>
+          <el-select v-model="filters.source" size="small" clearable filterable placeholder="报送来源" @change="applySearch">
+            <el-option
+              v-for="item in dicts.map.source"
+              :key="item.code"
+              :label="`${item.code} · ${item.name}`"
+              :value="item.code"
+            />
+          </el-select>
+          <el-select v-model="filters.carrier" size="small" clearable placeholder="载体类型" @change="applySearch">
+            <el-option
+              v-for="item in dicts.map.carrier"
+              :key="item.code"
+              :label="`${item.code} · ${item.name}`"
+              :value="item.code"
+            />
+          </el-select>
+          <el-date-picker
+            v-model="dateRange"
+            size="small"
+            type="datetimerange"
+            range-separator="→"
+            start-placeholder="接收起始"
+            end-placeholder="接收截止"
+            @change="applySearch"
+          />
+        </div>
+
+        <div class="filter-bar-foot">
+          <div class="chips-strip">
+            <span class="mono total-readout">MATCHED = <strong>{{ total }}</strong></span>
+            <span v-for="chip in activeChips" :key="chip.key" class="filter-chip mono">
+              <span>{{ chip.label }}</span>
+              <button type="button" class="chip-x" :aria-label="`移除 ${chip.label}`" @click="removeChip(chip.key)">×</button>
+            </span>
+          </div>
+          <div class="filter-btns">
+            <el-button size="small" @click="clearFilters">重置</el-button>
+            <el-button size="small" type="primary" @click="applySearch">检索</el-button>
+          </div>
+        </div>
       </div>
+    </section>
+
+    <!-- Left Ledger Table + Right Fixed Split-Pane Inspector (Zero Modal Mask) -->
+    <div class="split-workspace" :class="{ 'has-pane': isWideDesktop }">
+      <section class="carto-panel ledger-col" v-loading="loading">
+        <el-table
+          :data="items"
+          empty-text="当前条件下无有效灾情记录"
+          :row-class-name="rowClassName"
+          @row-click="(row: DisasterReport) => selectRecord(row.code)"
+        >
+          <el-table-column label="36 位统一编码" min-width="314">
+            <template #default="{ row }">
+              <CodeAnatomyBar :code="row.code" compact />
+            </template>
+          </el-table-column>
+
+          <el-table-column label="震情地点 / 发震时刻" min-width="162">
+            <template #default="{ row }">
+              <div class="cell-main">{{ row.region.name }}</div>
+              <div class="cell-sub mono">{{ formatDateTime(row.occurredAt, false) }}</div>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="灾情指标" min-width="148">
+            <template #default="{ row }">
+              <div class="cell-main">{{ row.category.name }} · {{ row.subtype.name }}</div>
+              <div class="cell-sub">{{ row.indicator.name }}</div>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="载体 / 来源" min-width="148">
+            <template #default="{ row }">
+              <div class="cell-main-inline">
+                <span class="carrier-mini mono">{{ row.carrier.code }}·{{ row.carrier.name }}</span>
+                <span class="source-name" :title="row.source.name">{{ row.source.name }}</span>
+              </div>
+              <div class="cell-sub">
+                <span v-if="row.content" class="snippet">{{ row.content }}</span>
+                <span v-else-if="row.file" class="snippet mono">{{ row.file.name.slice(-12) }}</span>
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="有效期状态" width="142">
+            <template #default="{ row }">
+              <span
+                class="status-chip"
+                :class="
+                  computeValidity(row.receivedAt, row.expiresAt).status === 'valid'
+                    ? 'ok'
+                    : computeValidity(row.receivedAt, row.expiresAt).status === 'expiring'
+                      ? 'warn'
+                      : 'danger'
+                "
+              >
+                {{ computeValidity(row.receivedAt, row.expiresAt).remainingLabel }}
+              </span>
+            </template>
+          </el-table-column>
+
+          <el-table-column v-if="!isWideDesktop" label="操作" width="66" align="right" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click.stop="selectRecord(row.code)">
+                溯源
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pager-bar">
+          <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="size"
+            :total="total"
+            :page-sizes="[10, 20, 50, 100]"
+            layout="total, sizes, prev, pager, next"
+            background
+            small
+            @current-change="() => syncRoute(false)"
+            @size-change="() => syncRoute(true)"
+          />
+        </div>
+      </section>
+
+      <!-- Desktop Fixed Right Split-Pane -->
+      <RecordInspectorPane
+        v-if="isWideDesktop"
+        mode="pane"
+        :code="selectedCode"
+        @close="selectedCode = null"
+        @expired="fetchList"
+        @filter-event="handleFilterEvent"
+      />
     </div>
 
-    <!-- Exact 36-digit Lookup -->
-    <section class="lookup-card surface-card">
-      <div class="lookup-label">精确编码直达</div>
-      <form class="lookup-form" @submit.prevent="handleExactLookup">
-        <el-input
-          v-model="exactCode"
-          class="mono-input"
-          maxlength="36"
-          clearable
-          placeholder="输入 36 位统一编码（例如 632626200206202105220204001010302001）"
-        />
-        <el-button type="primary" native-type="submit">解码并查看详情</el-button>
-      </form>
-    </section>
-
-    <!-- Multi-condition Filter Bar -->
-    <section class="filter-card surface-card">
-      <div class="filter-grid">
-        <el-input
-          v-model="filters.region"
-          clearable
-          placeholder="地区前缀（2/4/6/9/12位）"
-          @keyup.enter="applySearch"
-        />
-        <el-input
-          v-model="filters.eventCode"
-          clearable
-          placeholder="震情码（26位）"
-          @keyup.enter="applySearch"
-        />
-        <el-select v-model="filters.category" clearable placeholder="灾害大类" @change="applySearch">
-          <el-option
-            v-for="item in dicts.map.class"
-            :key="item.code"
-            :label="`${item.code} · ${item.name}`"
-            :value="item.code"
-          />
-        </el-select>
-        <el-select v-model="filters.source" clearable filterable placeholder="报送来源" @change="applySearch">
-          <el-option
-            v-for="item in dicts.map.source"
-            :key="item.code"
-            :label="`${item.code} · ${item.name}`"
-            :value="item.code"
-          />
-        </el-select>
-        <el-select v-model="filters.carrier" clearable placeholder="载体类型" @change="applySearch">
-          <el-option
-            v-for="item in dicts.map.carrier"
-            :key="item.code"
-            :label="`${item.code} · ${item.name}`"
-            :value="item.code"
-          />
-        </el-select>
-        <el-date-picker
-          v-model="dateRange"
-          type="datetimerange"
-          range-separator="至"
-          start-placeholder="接收开始"
-          end-placeholder="接收结束"
-          style="width: 100%"
-          @change="applySearch"
-        />
-      </div>
-
-      <div class="filter-footer">
-        <div class="chips-area">
-          <span class="total-badge">共 <strong class="tabular-nums">{{ total }}</strong> 条有效记录</span>
-          <el-tag
-            v-for="chip in activeChips"
-            :key="chip.key"
-            closable
-            size="small"
-            type="info"
-            @close="removeChip(chip.key)"
-          >
-            {{ chip.label }}
-          </el-tag>
-        </div>
-        <div class="filter-btns">
-          <el-button size="small" @click="clearFilters">重置</el-button>
-          <el-button size="small" type="primary" @click="applySearch">查询</el-button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Ledger Table -->
-    <section class="table-card surface-card" v-loading="loading">
-      <el-table :data="items" stripe empty-text="当前条件下无有效灾情记录" @row-click="(row: DisasterReport) => openDetail(row.code)">
-        <el-table-column label="36 位统一编码" min-width="356">
-          <template #default="{ row }">
-            <CodeRibbon :code="row.code" compact />
-          </template>
-        </el-table-column>
-
-        <el-table-column label="震情与地点" min-width="206">
-          <template #default="{ row }">
-            <div class="cell-primary">{{ row.region.name }}</div>
-            <div class="cell-sub mono">发震 {{ formatDateTime(row.occurredAt, false) }}</div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="灾害分类与指标" min-width="180">
-          <template #default="{ row }">
-            <div class="cell-primary">{{ row.category.name }} · {{ row.subtype.name }}</div>
-            <div class="cell-sub">{{ row.indicator.name }}</div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="来源与载体" min-width="180">
-          <template #default="{ row }">
-            <div class="cell-primary">{{ row.source.name }}</div>
-            <div class="cell-sub">
-              <span class="carrier-mini">{{ row.carrier.name }}</span>
-              <span v-if="row.content" class="content-snippet">{{ row.content }}</span>
-              <span v-else-if="row.file" class="content-snippet mono">{{ row.file.name.slice(-10) }}</span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="有效状态" width="150">
-          <template #default="{ row }">
-            <span class="validity-pill" :class="computeValidity(row.receivedAt, row.expiresAt).status">
-              {{ computeValidity(row.receivedAt, row.expiresAt).remainingLabel }}
-            </span>
-            <div class="cell-sub mono mt-2">接收 {{ formatDateTime(row.receivedAt, false).slice(5) }}</div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="84" align="right" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click.stop="openDetail(row.code)">
-              溯源详情
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="pagination-row">
-        <el-pagination
-          v-model:current-page="page"
-          v-model:page-size="size"
-          :total="total"
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="() => syncRoute(false)"
-          @size-change="() => syncRoute(true)"
-        />
-      </div>
-    </section>
-
-    <RecordDetailDrawer v-model="drawerOpen" :code="drawerCode" @expired="fetchList" />
+    <!-- Mobile / Tablet Unmasked Side Drawer -->
+    <RecordInspectorPane
+      v-if="!isWideDesktop"
+      mode="drawer"
+      :open="drawerOpen"
+      :code="selectedCode"
+      @close="drawerOpen = false"
+      @expired="fetchList"
+      @filter-event="handleFilterEvent"
+    />
   </div>
 </template>
 
 <style scoped>
-.records-page {
+.records-workbench {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.header-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.lookup-card {
-  padding: 14px 16px;
-  display: flex;
-  align-items: center;
   gap: 14px;
-}
-
-.lookup-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-}
-
-.lookup-form {
-  flex: 1;
-  display: flex;
-  gap: 10px;
   min-width: 0;
 }
 
-.filter-card {
-  padding: 14px 16px;
+.query-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.head-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  flex: 1;
+  min-width: 0;
+}
+
+.exact-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  max-width: 440px;
+  min-width: 220px;
+}
+
+.exact-input {
+  flex: 1;
+}
+
+.head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-body {
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .filter-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.filter-footer {
+.filter-bar-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border-hairline);
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
 }
 
-.chips-area {
+.chips-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-.total-badge {
-  font-size: 12.5px;
-  color: var(--ink-secondary);
+.total-readout {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-right: 4px;
 }
 
-.total-badge strong {
-  color: var(--ink-primary);
-  font-weight: 700;
+.total-readout strong {
+  color: var(--text-primary);
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 1px solid var(--brand-primary);
+  border-radius: 2px;
+  background: var(--brand-primary-soft);
+  color: var(--brand-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chip-x {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
 }
 
 .filter-btns {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
-.table-card {
+/* Split Workspace */
+.split-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+
+.split-workspace.has-pane {
+  grid-template-columns: minmax(0, 1fr) 418px;
+}
+
+.ledger-col {
+  min-width: 0;
   overflow: hidden;
 }
 
-.cell-primary {
+.cell-main {
   font-weight: 500;
-  color: var(--ink-primary);
-  line-height: 1.35;
+  color: var(--text-primary);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.cell-sub {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--ink-muted);
+.cell-main-inline {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
-.mt-2 {
-  margin-top: 4px;
+.source-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .carrier-mini {
   padding: 0 5px;
-  border-radius: 3px;
+  border: 1px solid var(--seg-carrier-border);
+  border-radius: 2px;
   background: var(--seg-carrier-bg);
-  color: var(--seg-carrier);
-  font-size: 11px;
+  color: var(--seg-carrier-text);
+  font-size: 10.5px;
   font-weight: 600;
   flex-shrink: 0;
 }
 
-.content-snippet {
+.snippet {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 140px;
+  max-width: 150px;
 }
 
-.validity-pill {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.validity-pill.valid {
-  background: var(--accent-emerald-soft);
-  color: var(--accent-emerald);
-}
-
-.validity-pill.expiring {
-  background: var(--accent-amber-soft);
-  color: var(--accent-amber);
-}
-
-.validity-pill.expired {
-  background: var(--accent-signal-soft);
-  color: var(--accent-signal);
-}
-
-.pagination-row {
+.pager-bar {
   display: flex;
   justify-content: flex-end;
-  padding: 14px 16px;
-  border-top: 1px solid var(--border-hairline);
+  padding: 10px 14px;
+  background: var(--bg-panel-muted);
+  border-top: 1px solid var(--border-subtle);
 }
 
 :deep(.el-table__row) {
   cursor: pointer;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1360px) {
+  .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .split-workspace.has-pane {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+}
+
+@media (max-width: 860px) {
   .filter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .lookup-card {
+  .query-panel :deep(.panel-header-strip) {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .head-left {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .head-right {
+    justify-content: flex-end;
+  }
+
+  .exact-inline {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
   }
 }
 
 @media (max-width: 640px) {
   .filter-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .lookup-form {
-    flex-direction: column;
-  }
-
-  .pagination-row {
+  .pager-bar {
     justify-content: center;
     overflow-x: auto;
   }

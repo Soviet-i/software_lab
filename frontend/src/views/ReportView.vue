@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import CodeRibbon from '../components/CodeRibbon.vue'
+import CodeAnatomyBar, { type SegmentMeanings } from '../components/CodeAnatomyBar.vue'
 import { mshdApi } from '../api/mshd'
 import { useDictionaryStore } from '../stores/dictionaries'
 import type { ApiError, ReportReceipt } from '../types/mshd'
@@ -14,6 +14,7 @@ import {
   formatDateTime,
   formatIsoBeijing,
   parseCode,
+  type CodeSegmentKey,
 } from '../utils/code'
 
 const dicts = useDictionaryStore()
@@ -27,6 +28,8 @@ const isDragging = ref(false)
 const builderOpen = ref(false)
 const submitting = ref(false)
 const fieldErrors = reactive<Record<string, string>>({})
+const lastErrorField = ref<string | null>(null)
+const lastHttpStatus = ref<number | null>(null)
 const receipts = ref<ReportReceipt[]>([])
 
 const builder = reactive({
@@ -58,6 +61,12 @@ watch(
     }
   },
 )
+
+function clearErrors() {
+  for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
+  lastErrorField.value = null
+  lastHttpStatus.value = null
+}
 
 function applyBuilderCode() {
   const region = builder.region12.replace(/\D/g, '').padEnd(12, '0').slice(0, 12)
@@ -124,9 +133,38 @@ const decodedSegments = computed(() => {
   }
 })
 
-function clearErrors() {
-  for (const k of Object.keys(fieldErrors)) delete fieldErrors[k]
-}
+const anatomyMeanings = computed<SegmentMeanings | null>(() => {
+  if (!decodedSegments.value) return null
+  const s = decodedSegments.value
+  return {
+    geo: s.regionName,
+    time: s.occurredAtDisplay,
+    source: s.sourceName || '未知/已停用',
+    carrier: s.carrierName || '未知/已停用',
+    disaster: `${s.categoryName || '?'}·${s.subtypeName || '?'}·${s.indicatorName || '?'}`,
+  }
+})
+
+// Pinpoint faulty segments automatically for R4 validation
+const liveErrorSegments = computed<CodeSegmentKey[]>(() => {
+  const errs: CodeSegmentKey[] = []
+  if (parsedPreview.value && !parsedPreview.value.ok) {
+    if (parsedPreview.value.error.errorField === 'occurredAt') errs.push('time')
+    return errs
+  }
+  const s = decodedSegments.value
+  if (!s) return errs
+  if (!s.sourceOk) errs.push('source')
+  if (!s.carrierOk) errs.push('carrier')
+  if (!s.categoryOk || !s.subtypeOk || !s.indicatorOk) errs.push('disaster')
+  return errs
+})
+
+const effectiveErrorField = computed(() => {
+  if (lastErrorField.value) return lastErrorField.value
+  if (parsedPreview.value && !parsedPreview.value.ok) return parsedPreview.value.error.errorField
+  return null
+})
 
 function handlePickedFile(file: File | null) {
   clearErrors()
@@ -136,18 +174,21 @@ function handlePickedFile(file: File | null) {
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     fieldErrors.file = `文件大小 ${formatBytes(file.size)} 超过 10 MiB 上限`
+    lastErrorField.value = 'file'
+    lastHttpStatus.value = 413
     return
   }
   const check = extractFileCode(file.name)
   if (!check.ok) {
     fieldErrors.file = check.errorMessage
+    lastErrorField.value = check.errorField
     selectedFile.value = file
     return
   }
   selectedFile.value = file
   codeInput.value = check.code
   contentInput.value = ''
-  ElMessage.success('已自动从文件名识别 36 位统一编码')
+  ElMessage.success('已从文件名解析 36 位统一编码')
 }
 
 function onFileChange(ev: Event) {
@@ -167,6 +208,7 @@ async function handleSubmit() {
 
   if (!rawCode && !selectedFile.value) {
     fieldErrors.code = '请输入 36 位统一编码或上传按编码命名的文件'
+    lastErrorField.value = 'code'
     return
   }
 
@@ -174,21 +216,18 @@ async function handleSubmit() {
     const parsed = parseCode(rawCode)
     if (!parsed.ok) {
       fieldErrors[parsed.error.errorField] = parsed.error.errorMessage
+      lastErrorField.value = parsed.error.errorField
       return
     }
     if (!contentInput.value.trim()) {
-      fieldErrors.content = '文字载体必须填写非空指标原文'
+      fieldErrors.content = '文字载体必须提交非空指标原文（判定规则 R2）'
+      lastErrorField.value = 'content'
       return
     }
-    if (selectedFile.value) {
-      fieldErrors.file = '文字载体不能同时上传文件'
-      return
-    }
-  } else {
-    if (!selectedFile.value) {
-      fieldErrors.file = `载体“${carrierSpec.value.label}”需要上传 ${carrierSpec.value.mimeHint}`
-      return
-    }
+  } else if (!selectedFile.value) {
+    fieldErrors.file = `非文字载体“${carrierSpec.value.label}”需上传匹配文件（判定规则 R5）`
+    lastErrorField.value = 'file'
+    return
   }
 
   submitting.value = true
@@ -199,21 +238,21 @@ async function handleSubmit() {
       file: isTextCarrier.value ? null : selectedFile.value,
       collectedAt: collectedAt.value ? formatIsoBeijing(collectedAt.value) : null,
     })
+    lastHttpStatus.value = 201
     receipts.value.unshift(receipt)
-    ElMessage.success('报送成功，已生成入库回执')
-    if (isTextCarrier.value) {
-      contentInput.value = ''
-    } else {
-      selectedFile.value = null
-    }
+    ElMessage.success('HTTP 201 · 报送成功并已生成回执')
+    if (isTextCarrier.value) contentInput.value = ''
+    else selectedFile.value = null
   } catch (err) {
     const apiErr = err as ApiError
     const key = apiErr.field || 'request'
-    fieldErrors[key] = apiErr.message || '报送失败'
+    fieldErrors[key] = apiErr.message || '报送校验未通过'
+    lastErrorField.value = key
+    lastHttpStatus.value = apiErr.status || 400
     if (apiErr.status === 409) {
-      ElMessage.warning(`冲突：${apiErr.message}`)
+      ElMessage.warning(`HTTP 409 · ${apiErr.message}`)
     } else {
-      ElMessage.error(apiErr.message || '报送校验未通过')
+      ElMessage.error(apiErr.message || '报送失败')
     }
   } finally {
     submitting.value = false
@@ -230,42 +269,72 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="report-page">
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">灾情数据报送</h1>
-        <p class="page-subtitle">输入 36 位统一编码或拖入按编码命名的附件文件，提交前即时核对各段解码结果。</p>
+  <div class="report-console">
+    <!-- Top Live Code Anatomy Monitor (Always visible across top for immediate R4 error pinpointing) -->
+    <section class="carto-panel-strong anatomy-banner">
+      <div class="panel-header-strip">
+        <div class="head-left">
+          <span class="kicker">INGESTION CONSOLE // R1–R8 VALIDATION</span>
+          <span
+            v-if="codeInput.trim()"
+            class="status-chip mono"
+            :class="parsedPreview?.ok && liveErrorSegments.length === 0 && !lastErrorField ? 'ok' : 'danger'"
+          >
+            {{
+              parsedPreview?.ok && liveErrorSegments.length === 0 && !lastErrorField
+                ? 'CODE STRUCTURE OK'
+                : 'SEGMENT ERROR DETECTED'
+            }}
+          </span>
+        </div>
+        <div class="head-actions">
+          <el-button size="small" @click="builderOpen = !builderOpen">
+            {{ builderOpen ? '收起拼码器' : '五段拼码器' }}
+          </el-button>
+          <el-button size="small" type="primary" plain @click="fillSampleQinghai">填入青海样例</el-button>
+        </div>
       </div>
-      <div class="header-actions">
-        <el-button @click="builderOpen = !builderOpen">
-          {{ builderOpen ? '收起拼码助手' : '可视化拼码助手' }}
-        </el-button>
-        <el-button type="primary" plain @click="fillSampleQinghai">填入青海样例</el-button>
-      </div>
-    </div>
 
-    <div class="workbench-grid">
-      <!-- Left: Form & Builder -->
-      <section class="form-col surface-card">
-        <!-- Optional Code Builder -->
-        <transition name="page-fade">
-          <div v-if="builderOpen" class="builder-panel">
+      <div class="banner-body">
+        <CodeAnatomyBar
+          :code="codeInput"
+          :meanings="anatomyMeanings"
+          :error-field="effectiveErrorField"
+          :error-segments="liveErrorSegments"
+          :copyable="Boolean(codeInput.trim())"
+        />
+      </div>
+    </section>
+
+    <!-- Main 2-Column Split: Left Form + Right Verification & Receipts -->
+    <div class="report-grid">
+      <section class="carto-panel form-panel">
+        <div class="panel-header-strip">
+          <span class="panel-title">报文录入与载体提交</span>
+          <span class="mono len-readout" :class="{ ok: codeInput.trim().length === 36 }">
+            LEN {{ codeInput.trim().length }}/36
+          </span>
+        </div>
+
+        <div class="form-body">
+          <!-- Collapsible Guided Builder -->
+          <div v-if="builderOpen" class="builder-box">
             <div class="builder-head">
-              <span class="section-label">四段式拼码助手</span>
-              <el-button size="small" type="primary" @click="applyBuilderCode">生成并填入编码</el-button>
+              <span class="kicker">GUIDED 36-DIGIT ASSEMBLER</span>
+              <el-button size="small" type="primary" @click="applyBuilderCode">装配至编码框</el-button>
             </div>
             <div class="builder-grid">
-              <label class="field-box">
-                <span>地理码（12 位）</span>
-                <el-input v-model="builder.region12" maxlength="12" class="mono-input" />
+              <label class="b-field">
+                <span>地理码（1–12位）</span>
+                <el-input v-model="builder.region12" size="small" maxlength="12" class="mono-input" />
               </label>
-              <label class="field-box">
-                <span>发震时间（YYYYMMDDHHmmss）</span>
-                <el-input v-model="builder.occurredAtRaw" maxlength="14" class="mono-input" />
+              <label class="b-field">
+                <span>发震时间（13–26位）</span>
+                <el-input v-model="builder.occurredAtRaw" size="small" maxlength="14" class="mono-input" />
               </label>
-              <label class="field-box">
-                <span>来源（3 位）</span>
-                <el-select v-model="builder.source" filterable>
+              <label class="b-field">
+                <span>来源码（27–29位）</span>
+                <el-select v-model="builder.source" size="small" filterable>
                   <el-option
                     v-for="s in dicts.map.source.filter((x) => x.enabled)"
                     :key="s.code"
@@ -274,9 +343,9 @@ onMounted(async () => {
                   />
                 </el-select>
               </label>
-              <label class="field-box">
-                <span>载体（1 位）</span>
-                <el-select v-model="builder.carrier">
+              <label class="b-field">
+                <span>载体码（30位）</span>
+                <el-select v-model="builder.carrier" size="small">
                   <el-option
                     v-for="c in dicts.map.carrier.filter((x) => x.enabled)"
                     :key="c.code"
@@ -285,9 +354,9 @@ onMounted(async () => {
                   />
                 </el-select>
               </label>
-              <label class="field-box">
-                <span>灾害大类</span>
-                <el-select v-model="builder.category">
+              <label class="b-field">
+                <span>灾害大类（31位）</span>
+                <el-select v-model="builder.category" size="small">
                   <el-option
                     v-for="k in dicts.map.class.filter((x) => x.enabled)"
                     :key="k.code"
@@ -296,9 +365,9 @@ onMounted(async () => {
                   />
                 </el-select>
               </label>
-              <label class="field-box">
-                <span>灾害子类</span>
-                <el-select v-model="builder.subtype">
+              <label class="b-field">
+                <span>灾害子类（32–33位）</span>
+                <el-select v-model="builder.subtype" size="small">
                   <el-option
                     v-for="st in filteredSubtypes"
                     :key="st.code"
@@ -307,9 +376,9 @@ onMounted(async () => {
                   />
                 </el-select>
               </label>
-              <label class="field-box builder-span">
-                <span>灾情指标</span>
-                <el-select v-model="builder.indicator">
+              <label class="b-field b-span">
+                <span>灾情指标（34–36位）</span>
+                <el-select v-model="builder.indicator" size="small">
                   <el-option
                     v-for="ind in filteredIndicators"
                     :key="ind.code"
@@ -320,199 +389,185 @@ onMounted(async () => {
               </label>
             </div>
           </div>
-        </transition>
 
-        <!-- Primary Code Input -->
-        <div class="form-group">
-          <div class="label-row">
-            <label for="report-code-input" class="form-label">统一编码（36 位半角数字）</label>
-            <span class="mono char-counter" :class="{ valid: codeInput.trim().length === 36 }">
-              {{ codeInput.trim().length }} / 36
-            </span>
-          </div>
-          <el-input
-            id="report-code-input"
-            v-model="codeInput"
-            size="large"
-            maxlength="36"
-            clearable
-            placeholder="例如：632626200206202105220204001010302001"
-            class="mono-input"
-            @input="clearErrors"
-          />
-          <p v-if="fieldErrors.code" class="field-error">{{ fieldErrors.code }}</p>
-        </div>
-
-        <!-- Payload Area driven by carrier digit -->
-        <div class="form-group" v-if="isTextCarrier">
-          <div class="label-row">
-            <label for="report-content" class="form-label">指标原文（载体 0 · 文字）</label>
-            <span class="form-hint">保留计量单位，例如“500平方米”或“M7.4”</span>
-          </div>
-          <el-input
-            id="report-content"
-            v-model="contentInput"
-            type="textarea"
-            :rows="5"
-            placeholder="请输入灾情文字描述与量化指标…"
-            @input="clearErrors"
-          />
-          <p v-if="fieldErrors.content" class="field-error">{{ fieldErrors.content }}</p>
-        </div>
-
-        <div class="form-group" v-else>
-          <div class="label-row">
-            <span class="form-label">附件文件（载体 {{ activeCarrier }} · {{ carrierSpec.label }}）</span>
-            <span class="form-hint">{{ carrierSpec.mimeHint }} · 上限 10 MiB</span>
-          </div>
-          <div
-            class="drop-zone"
-            :class="{ dragging: isDragging, filled: Boolean(selectedFile) }"
-            @dragover.prevent="isDragging = true"
-            @dragleave="isDragging = false"
-            @drop.prevent="onDrop"
-            @click="fileInputRef?.click()"
-          >
-            <input
-              ref="fileInputRef"
-              type="file"
-              class="sr-only"
-              :accept="carrierSpec.accept"
-              @change="onFileChange"
+          <div class="field-group">
+            <label for="code-field" class="field-label">36 位统一编码</label>
+            <el-input
+              id="code-field"
+              v-model="codeInput"
+              maxlength="36"
+              clearable
+              class="mono-input"
+              placeholder="输入 36 位半角数字，例如 632626200206202105220204001010302001"
+              @input="clearErrors"
             />
-            <template v-if="!selectedFile">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="drop-icon">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <div class="drop-title">点击选择或拖入文件</div>
-              <div class="drop-sub">命名格式：<span class="mono">36位统一编码.{{ carrierSpec.extensions[0] }}</span></div>
-            </template>
-            <template v-else>
-              <div class="picked-info">
-                <div class="picked-name mono">{{ selectedFile.name }}</div>
-                <div class="picked-size">{{ formatBytes(selectedFile.size) }}</div>
-              </div>
-              <el-button size="small" @click.stop="selectedFile = null">移除</el-button>
-            </template>
+            <span v-if="fieldErrors.code" class="field-err">{{ fieldErrors.code }}</span>
           </div>
-          <p v-if="fieldErrors.file" class="field-error">{{ fieldErrors.file }}</p>
-        </div>
 
-        <!-- Optional collectedAt -->
-        <div class="form-group">
-          <div class="label-row">
-            <label class="form-label">采集时间（可选）</label>
-            <span class="form-hint">北京时间，留空表示未指定</span>
+          <!-- Carrier 0: Text Payload -->
+          <div v-if="isTextCarrier" class="field-group">
+            <div class="label-row">
+              <label for="content-field" class="field-label">指标原文（载体 0 · 文字）</label>
+              <span class="field-hint">保留原始计量单位（如 500平方米 / M7.4）</span>
+            </div>
+            <el-input
+              id="content-field"
+              v-model="contentInput"
+              type="textarea"
+              :rows="5"
+              placeholder="填写灾情描述与量化指标..."
+              @input="clearErrors"
+            />
+            <span v-if="fieldErrors.content" class="field-err">{{ fieldErrors.content }}</span>
           </div>
-          <el-date-picker
-            v-model="collectedAt"
-            type="datetime"
-            placeholder="选择现场采集时间"
-            style="width: 100%"
-          />
-        </div>
 
-        <!-- Validation Error Summary -->
-        <el-alert
-          v-if="errorList.length > 0"
-          type="error"
-          :closable="false"
-          show-icon
-          class="error-summary"
-          :title="`提交未通过（${errorList[0].field}）：${errorList[0].message}`"
-        />
+          <!-- Carrier 1-4: Graphite File Upload Container -->
+          <div v-else class="field-group">
+            <div class="label-row">
+              <span class="field-label">附件上传（载体 {{ activeCarrier }} · {{ carrierSpec.label }}）</span>
+              <span class="field-hint mono">{{ carrierSpec.mimeHint }} · MAX 10 MiB</span>
+            </div>
+            <div
+              class="upload-frame"
+              :class="{ dragging: isDragging, filled: Boolean(selectedFile) }"
+              @dragover.prevent="isDragging = true"
+              @dragleave="isDragging = false"
+              @drop.prevent="onDrop"
+              @click="fileInputRef?.click()"
+            >
+              <input
+                ref="fileInputRef"
+                type="file"
+                class="sr-only"
+                :accept="carrierSpec.accept"
+                @change="onFileChange"
+              />
+              <template v-if="!selectedFile">
+                <div class="uf-kicker mono">DROP OR SELECT BINARY PAYLOAD</div>
+                <div class="uf-desc">
+                  文件必须命名为 <span class="mono">36位统一编码.{{ carrierSpec.extensions[0] }}</span>
+                </div>
+              </template>
+              <template v-else>
+                <div class="uf-picked">
+                  <div class="mono uf-name">{{ selectedFile.name }}</div>
+                  <div class="mono uf-size">{{ formatBytes(selectedFile.size) }} ({{ selectedFile.size.toLocaleString() }} B)</div>
+                </div>
+                <el-button size="small" @click.stop="selectedFile = null">移除</el-button>
+              </template>
+            </div>
+            <span v-if="fieldErrors.file" class="field-err">{{ fieldErrors.file }}</span>
+          </div>
 
-        <div class="submit-row">
-          <el-button type="primary" size="large" :loading="submitting" @click="handleSubmit">
-            校验并提交报送
-          </el-button>
-          <span class="submit-note">重报同码有效记录将返回 409 冲突并保留原内容</span>
+          <div class="field-group">
+            <div class="label-row">
+              <label class="field-label">采集时间（可选 · 北京时间 UTC+8）</label>
+              <span class="field-hint">缺省留空</span>
+            </div>
+            <el-date-picker
+              v-model="collectedAt"
+              type="datetime"
+              placeholder="选择现场采集时间"
+              style="width: 100%"
+            />
+          </div>
+
+          <div v-if="errorList.length > 0" class="error-strip">
+            <span class="mono err-badge">HTTP {{ lastHttpStatus || 400 }} · {{ errorList[0].field }}</span>
+            <span>{{ errorList[0].message }}</span>
+          </div>
+
+          <div class="submit-bar">
+            <el-button type="primary" :loading="submitting" @click="handleSubmit">
+              执行校验并提交入库
+            </el-button>
+            <span class="submit-note">重报同码有效记录将返回 HTTP 409 并保留原数据</span>
+          </div>
         </div>
       </section>
 
-      <!-- Right: Live Decode Preview & Receipts -->
-      <div class="side-col">
-        <section class="surface-card preview-card">
-          <div class="card-head">
-            <span class="section-label">提交前实时解码校验</span>
-            <span
-              v-if="parsedPreview"
-              class="decode-status"
-              :class="parsedPreview.ok ? 'ok' : 'bad'"
-            >
-              {{ parsedPreview.ok ? '格式有效' : '格式错误' }}
-            </span>
+      <!-- Right Column: Pre-submit Checklist & Receipt Ledger -->
+      <div class="side-stack">
+        <section class="carto-panel check-panel">
+          <div class="panel-header-strip">
+            <span class="panel-title">字典命中核验</span>
+            <span class="kicker">PRE-FLIGHT</span>
           </div>
-
-          <div v-if="!codeInput.trim()" class="empty-preview">
-            在左侧输入 36 位编码后，这里将即时拆解震情、来源、载体与灾情指标，并核对字典启用状态。
+          <div class="check-body">
+            <div v-if="!codeInput.trim()" class="empty-note">输入 36 位编码后即时比对六类字典启用状态。</div>
+            <div v-else-if="parsedPreview && !parsedPreview.ok" class="err-box">
+              <span class="status-chip danger mono">R4 · {{ parsedPreview.error.errorField }}</span>
+              <p>{{ parsedPreview.error.errorMessage }}</p>
+            </div>
+            <table v-else-if="decodedSegments" class="verify-table">
+              <tbody>
+                <tr>
+                  <td class="vt-seg mono">1–12</td>
+                  <td>{{ decodedSegments.regionName }}</td>
+                  <td class="vt-st"><span class="status-chip ok">匹配</span></td>
+                </tr>
+                <tr>
+                  <td class="vt-seg mono">13–26</td>
+                  <td class="mono">{{ decodedSegments.occurredAtDisplay }}</td>
+                  <td class="vt-st"><span class="status-chip ok">有效</span></td>
+                </tr>
+                <tr>
+                  <td class="vt-seg mono">27–29</td>
+                  <td>{{ decodedSegments.sourceName || '未定义/停用' }} <span class="mono muted">({{ decodedSegments.sourceCode }})</span></td>
+                  <td class="vt-st">
+                    <span class="status-chip" :class="decodedSegments.sourceOk ? 'ok' : 'danger'">
+                      {{ decodedSegments.sourceOk ? '启用' : '错误' }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="vt-seg mono">30</td>
+                  <td>{{ decodedSegments.carrierName || '未定义/停用' }} <span class="mono muted">({{ decodedSegments.carrierCode }})</span></td>
+                  <td class="vt-st">
+                    <span class="status-chip" :class="decodedSegments.carrierOk ? 'ok' : 'danger'">
+                      {{ decodedSegments.carrierOk ? '启用' : '错误' }}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="vt-seg mono">31–36</td>
+                  <td>
+                    {{ decodedSegments.categoryName || '?' }} / {{ decodedSegments.subtypeName || '?' }} / {{ decodedSegments.indicatorName || '?' }}
+                  </td>
+                  <td class="vt-st">
+                    <span
+                      class="status-chip"
+                      :class="decodedSegments.categoryOk && decodedSegments.subtypeOk && decodedSegments.indicatorOk ? 'ok' : 'danger'"
+                    >
+                      {{ decodedSegments.categoryOk && decodedSegments.subtypeOk && decodedSegments.indicatorOk ? '启用' : '错误' }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
+        </section>
 
-          <div v-else-if="parsedPreview && !parsedPreview.ok" class="bad-preview">
-            <p class="bad-title">{{ parsedPreview.error.errorMessage }}</p>
-            <p class="bad-hint">请检查编码长度（36 位半角数字）以及第 13–26 位发震时间。</p>
+        <section class="carto-panel receipt-panel">
+          <div class="panel-header-strip">
+            <span class="panel-title">本次入库回执</span>
+            <span class="kicker mono">COUNT={{ receipts.length }}</span>
           </div>
-
-          <div v-else-if="decodedSegments" class="live-decode">
-            <CodeRibbon :code="codeInput.trim()" show-legend />
-
-            <ul class="check-list">
-              <li class="ok">
-                <span class="check-tag">震情</span>
-                <div class="check-body">
-                  <strong>{{ decodedSegments.regionName }}</strong>
-                  <span class="mono">{{ decodedSegments.occurredAtDisplay }}</span>
+          <div class="receipt-body">
+            <div v-if="receipts.length === 0" class="empty-note">暂无回执记录；提交成功将返回编码、接收时间与到期时间。</div>
+            <ul v-else class="receipt-list">
+              <li v-for="(r, idx) in receipts" :key="`${r.code}-${idx}`" class="receipt-row">
+                <div class="r-top">
+                  <span class="status-chip ok mono">HTTP 201</span>
+                  <span class="mono r-code">{{ r.code }}</span>
                 </div>
-              </li>
-              <li :class="decodedSegments.sourceOk ? 'ok' : 'err'">
-                <span class="check-tag">来源</span>
-                <div class="check-body">
-                  <strong>{{ decodedSegments.sourceName || '未知来源码' }}</strong>
-                  <span class="mono">{{ decodedSegments.sourceCode }}</span>
-                </div>
-              </li>
-              <li :class="decodedSegments.carrierOk ? 'ok' : 'err'">
-                <span class="check-tag">载体</span>
-                <div class="check-body">
-                  <strong>{{ decodedSegments.carrierName || '未知载体码' }}</strong>
-                  <span class="mono">{{ decodedSegments.carrierCode }}</span>
-                </div>
-              </li>
-              <li :class="decodedSegments.categoryOk && decodedSegments.subtypeOk && decodedSegments.indicatorOk ? 'ok' : 'err'">
-                <span class="check-tag">灾情</span>
-                <div class="check-body">
-                  <strong>
-                    {{ decodedSegments.categoryName || '?' }} /
-                    {{ decodedSegments.subtypeName || '?' }} /
-                    {{ decodedSegments.indicatorName || '未知指标' }}
-                  </strong>
-                  <span class="mono">
-                    {{ decodedSegments.categoryCode }} · {{ decodedSegments.subtypeCode.slice(1) }} · {{ decodedSegments.indicatorCode.slice(1) }}
-                  </span>
+                <div class="r-times mono">
+                  <span>IN {{ formatDateTime(r.receivedAt) }}</span>
+                  <span>EXP {{ formatDateTime(r.expiresAt) }}</span>
                 </div>
               </li>
             </ul>
           </div>
-        </section>
-
-        <section class="surface-card receipts-card">
-          <div class="card-head">
-            <span class="section-label">本次报送回执（{{ receipts.length }}）</span>
-          </div>
-          <div v-if="receipts.length === 0" class="empty-preview">
-            提交成功后，入库回执（统一编码、接收时间与到期时间）将记录在这里。
-          </div>
-          <ul v-else class="receipt-list">
-            <li v-for="(r, idx) in receipts" :key="`${r.code}-${idx}`" class="receipt-item">
-              <div class="receipt-code mono">{{ r.code }}</div>
-              <div class="receipt-meta mono">
-                <span>接收 {{ formatDateTime(r.receivedAt) }}</span>
-                <span>到期 {{ formatDateTime(r.expiresAt) }}</span>
-              </div>
-            </li>
-          </ul>
         </section>
       </div>
     </div>
@@ -520,294 +575,271 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.report-page {
+.report-console {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  min-width: 0;
 }
 
-.header-actions {
+.head-left {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 
-.workbench-grid {
+.head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.banner-body {
+  padding: 14px;
+}
+
+.report-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 14px;
   align-items: start;
 }
 
-.form-col {
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+.panel-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
-.builder-panel {
+.len-readout {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.len-readout.ok {
+  color: #0f766e;
+}
+
+.form-body {
   padding: 16px;
-  background: #f8f7f3;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.builder-box {
+  padding: 12px;
+  background: var(--bg-panel-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
 }
 
 .builder-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .builder-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
-.builder-span {
+.b-span {
   grid-column: 1 / -1;
 }
 
-.field-box {
+.b-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
-  color: var(--ink-secondary);
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
-.form-group {
+.field-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .label-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
 }
 
-.form-label {
-  font-size: 13px;
+.field-label {
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--ink-primary);
+  color: var(--text-primary);
 }
 
-.form-hint {
+.field-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.field-err {
   font-size: 12px;
-  color: var(--ink-muted);
+  color: var(--signal-danger);
+  font-weight: 500;
 }
 
-.char-counter {
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-
-.char-counter.valid {
-  color: var(--accent-emerald);
-  font-weight: 600;
-}
-
-.field-error {
-  font-size: 12px;
-  color: var(--accent-signal);
-}
-
-.drop-zone {
+/* Deep Graphite Upload Frame */
+.upload-frame {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 138px;
-  padding: 20px;
-  border: 1.5px dashed var(--border-strong);
-  border-radius: var(--radius-md);
-  background: #faf9f5;
+  min-height: 116px;
+  padding: 16px;
+  background: #111827;
+  border: 1px dashed #475569;
+  border-radius: 2px;
+  color: #f8fafc;
   cursor: pointer;
   text-align: center;
-  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
-.drop-zone:hover,
-.drop-zone.dragging {
-  border-color: var(--accent-primary);
-  background: var(--accent-primary-soft);
+.upload-frame:hover,
+.upload-frame.dragging {
+  border-color: #94a3b8;
+  background: #0f172a;
 }
 
-.drop-zone.filled {
+.upload-frame.filled {
   flex-direction: row;
   justify-content: space-between;
   text-align: left;
   border-style: solid;
-  border-color: var(--accent-primary);
-  background: var(--bg-surface);
+  border-color: #0f766e;
   min-height: auto;
 }
 
-.drop-icon {
-  color: var(--accent-primary);
+.uf-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
 }
 
-.drop-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink-primary);
-}
-
-.drop-sub {
+.uf-desc {
   font-size: 12px;
-  color: var(--ink-muted);
+  color: #94a3b8;
 }
 
-.picked-name {
-  font-size: 13px;
+.uf-name {
+  font-size: 12px;
   font-weight: 600;
-  color: var(--ink-primary);
+  color: #f8fafc;
   word-break: break-all;
 }
 
-.picked-size {
-  font-size: 12px;
-  color: var(--ink-muted);
+.uf-size {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #94a3b8;
 }
 
-.submit-row {
+.error-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #f2b4b4;
+  border-radius: 2px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12.5px;
+}
+
+.err-badge {
+  padding: 1px 6px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 2px;
+}
+
+.submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
   padding-top: 4px;
 }
 
 .submit-note {
   font-size: 12px;
-  color: var(--ink-muted);
+  color: var(--text-muted);
 }
 
-.side-col {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.preview-card,
-.receipts-card {
-  padding: 18px 20px;
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.decode-status {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.decode-status.ok {
-  background: var(--accent-emerald-soft);
-  color: var(--accent-emerald);
-}
-
-.decode-status.bad {
-  background: var(--accent-signal-soft);
-  color: var(--accent-signal);
-}
-
-.empty-preview {
-  padding: 18px 12px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--ink-muted);
-  background: #faf9f5;
-  border-radius: var(--radius-sm);
-}
-
-.bad-preview {
-  padding: 14px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-signal-soft);
-}
-
-.bad-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--accent-signal);
-}
-
-.bad-hint {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.live-decode {
+.side-stack {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.check-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.check-body,
+.receipt-body {
+  padding: 12px 14px;
 }
 
-.check-list li {
+.empty-note {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  padding: 10px 4px;
+}
+
+.err-box {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline);
-  background: #faf9f5;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #991b1b;
 }
 
-.check-list li.err {
-  border-color: rgba(200, 75, 49, 0.35);
-  background: var(--accent-signal-soft);
-}
-
-.check-tag {
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--bg-surface);
-  color: var(--ink-secondary);
-  border: 1px solid var(--border-hairline);
-  flex-shrink: 0;
-}
-
-.check-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+.verify-table {
+  width: 100%;
+  border-collapse: collapse;
   font-size: 12.5px;
 }
 
-.check-body strong {
-  color: var(--ink-primary);
-  font-weight: 600;
+.verify-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: middle;
 }
 
-.check-body span {
+.verify-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.vt-seg {
+  width: 56px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.vt-st {
+  width: 72px;
+  text-align: right;
+}
+
+.muted {
+  color: var(--text-muted);
   font-size: 11.5px;
-  color: var(--ink-muted);
 }
 
 .receipt-list {
@@ -819,38 +851,47 @@ onMounted(async () => {
   gap: 8px;
 }
 
-.receipt-item {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-emerald-soft);
-  border: 1px solid rgba(31, 122, 82, 0.18);
+.receipt-row {
+  padding: 8px 10px;
+  border: 1px solid #99d5cc;
+  border-radius: 2px;
+  background: #f5fdfa;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
-.receipt-code {
-  font-size: 12px;
+.r-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.r-code {
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--ink-primary);
+  color: var(--text-primary);
   word-break: break-all;
 }
 
-.receipt-meta {
-  margin-top: 4px;
+.r-times {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 11.5px;
-  color: var(--accent-emerald);
+  font-size: 11px;
+  color: #0f766e;
 }
 
 @media (max-width: 960px) {
-  .workbench-grid {
-    grid-template-columns: 1fr;
+  .report-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 600px) {
   .builder-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

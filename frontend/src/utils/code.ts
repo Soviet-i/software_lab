@@ -58,18 +58,53 @@ export const CARRIER_FORMAT_MAP: Record<
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MiB
 
-export function splitCodeSegments(raw: string): {
+export type CodeSegmentKey = 'geo' | 'time' | 'source' | 'carrier' | 'disaster'
+
+export interface CodeFiveSegments {
+  geo: string
+  time: string
   event: string
   source: string
   carrier: string
   disaster: string
-} {
+}
+
+export function splitCodeSegments(raw: string): CodeFiveSegments {
   const clean = (raw || '').trim()
   return {
+    geo: clean.slice(0, 12),
+    time: clean.slice(12, 26),
     event: clean.slice(0, 26),
     source: clean.slice(26, 29),
     carrier: clean.slice(29, 30),
     disaster: clean.slice(30, 36),
+  }
+}
+
+export function fieldToCodeSegment(field?: string | null): CodeSegmentKey | 'all' | null {
+  if (!field) return null
+  switch (field) {
+    case 'region':
+    case 'geo':
+      return 'geo'
+    case 'occurredAt':
+    case 'time':
+    case 'eventCode':
+      return 'time'
+    case 'source':
+      return 'source'
+    case 'carrier':
+      return 'carrier'
+    case 'class':
+    case 'category':
+    case 'subtype':
+    case 'indicator':
+    case 'disaster':
+      return 'disaster'
+    case 'code':
+      return 'all'
+    default:
+      return null
   }
 }
 
