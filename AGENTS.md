@@ -2,6 +2,11 @@
 
 `docs\ARCHITECTURE.md` 是本项目的仓库情况
 
+## 本地运行与部署
+- 前后端统一在 Docker 中验证：修改代码后在仓库根目录执行 `docker compose up -d --build`，确认 `docker compose ps` 中三个服务均为 healthy；本机页面 `http://localhost:8088`，接口 `http://localhost:8088/api/health` 应返回 `database: UP`。
+- 查看后端日志用 `docker compose logs -f backend`；数据库结构变更写成 `backend/src/main/resources/db/migration/V2__说明.sql` 等新迁移文件，由 Flyway 自动执行。
+- 云服务器复用同一份编排：把代码和 `.env` 放到服务器，改掉示例密码并把 `HTTP_PORT` 设为 80，执行 `docker compose up -d --build`；安全组只放行 22、80，需要 HTTPS 时再加 443。详细说明见 `README.md`。
+
 ## **执行规范**
 
 ### 文档维护规范
