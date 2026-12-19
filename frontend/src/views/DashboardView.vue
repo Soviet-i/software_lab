@@ -9,7 +9,12 @@ import { mshdApi } from '../api/mshd'
 import { useDictionaryStore } from '../stores/dictionaries'
 import type { ApiError, DisasterReport, ReportFilter, Statistics } from '../types/mshd'
 import { computeValidity, formatDateTime, formatIsoBeijing } from '../utils/code'
-import { buildCarrierDonutOption, buildHorizontalBarOption } from '../utils/echartsTheme'
+import {
+  CATEGORY_COLORS,
+  SOURCE_PALETTE,
+  buildCarrierDonutOption,
+  buildHorizontalBarOption,
+} from '../utils/echartsTheme'
 
 const route = useRoute()
 const router = useRouter()
@@ -158,6 +163,7 @@ const categoryChartOption = computed(() =>
   buildHorizontalBarOption(stats.value.categories, {
     activeCode: filters.category,
     labelWidth: 112,
+    colorMap: CATEGORY_COLORS,
   }),
 )
 
@@ -167,6 +173,7 @@ const sourceChartOption = computed(() =>
     {
       activeCode: filters.source,
       labelWidth: 128,
+      palette: SOURCE_PALETTE,
     },
   ),
 )

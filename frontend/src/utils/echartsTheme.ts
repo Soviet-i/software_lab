@@ -1,11 +1,26 @@
 import type { EChartsOption } from 'echarts'
 import type { StatGroup } from '../types/mshd'
 
-// Single restrained slate-navy for horizontal bar charts
-export const BAR_PRIMARY_COLOR = '#1E3A5F'
-export const BAR_ACTIVE_COLOR = '#0F2942'
+// Distinct yet refined palettes for all 3 charts
+export const CATEGORY_COLORS: Record<string, string> = {
+  '1': '#1E3A5F', // 震情 · 深岩蓝
+  '2': '#B8423B', // 人员伤亡及失踪 · 深砖红
+  '3': '#D48A1F', // 房屋破坏 · 琥珀金
+  '4': '#1B7F79', // 生命线工程灾情 · 松石青
+  '5': '#6C5B9E', // 次生灾害 · 靛岩紫
+}
 
-// Distinct yet refined 5-hue palette for carrier donut (clear separation across all 5 carriers)
+export const SOURCE_PALETTE = [
+  '#1E3A5F', // 深岩蓝
+  '#2E6B9E', // 钢海蓝
+  '#1B7F79', // 松石青
+  '#3F8A68', // 苔藓绿
+  '#D48A1F', // 琥珀金
+  '#C2593F', // 陶土赤
+  '#6C5B9E', // 靛岩紫
+  '#64748B', // 石板灰
+] as const
+
 export const CARRIER_PALETTE = [
   '#1E3A5F', // 文字 · 深岩蓝
   '#C2593F', // 图像 · 陶土赤
@@ -38,10 +53,13 @@ export function buildHorizontalBarOption(
   options: {
     activeCode?: string
     labelWidth?: number
+    colorMap?: Record<string, string>
+    palette?: readonly string[]
   } = {},
 ): EChartsOption {
   const sorted = [...rows].sort((a, b) => a.count - b.count)
   const activeCode = options.activeCode || ''
+  const palette = options.palette ?? SOURCE_PALETTE
 
   return {
     animationDuration: 260,
@@ -107,14 +125,15 @@ export function buildHorizontalBarOption(
         type: 'bar',
         barWidth: 16,
         cursor: 'pointer',
-        data: sorted.map((r) => {
-          const isSelected = Boolean(activeCode && activeCode === r.code)
+        data: sorted.map((r, idx) => {
+          const rankIdx = sorted.length - 1 - idx
+          const color = options.colorMap?.[r.code] ?? palette[rankIdx % palette.length]
           const isDimmed = Boolean(activeCode && activeCode !== r.code)
           return {
             value: r.count,
             code: r.code,
             itemStyle: {
-              color: isSelected ? BAR_ACTIVE_COLOR : BAR_PRIMARY_COLOR,
+              color,
               opacity: isDimmed ? 0.24 : 1,
               borderRadius: [0, 5, 5, 0],
             },
