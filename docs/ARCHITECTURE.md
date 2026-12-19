@@ -11,6 +11,7 @@
 | docs/ARCHITECTURE.md | 项目文件索引 |
 | docs/课程信息.md | 小组名单与提交要求 |
 | docs/PPT文案规划.md | 汇报PPT提纲 |
+| docs/项目文档.md | 持续维护的项目图表与最小说明 |
 | docs/实验项目需求-MSHD2.0.md | 课程实验项目需求 |
 | docs/需求文档.md | 需求规格说明 |
 | docs/概要设计文档.md | 概要设计文档 |
